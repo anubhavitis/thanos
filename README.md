@@ -1,21 +1,70 @@
 # janitor
 
-Daily macOS launchd job that deletes Cargo `target/` dirs in git worktrees that haven't been built in N days.
+Every git worktree of a Rust repo gets its own Cargo `target/`, often 10–100 GB each. janitor is a daily macOS launchd job that deletes `target/` in worktrees that haven't been built recently. Worktrees you are actively using keep their build cache.
 
-## Install
+## Requirements
+
+- macOS
+- [`just`](https://github.com/casey/just) (`brew install just`)
+- `git`
+
+## Quick start
 
 ```sh
-just setup                          # daily at 10:00 local time
-echo ~/code/my-repo >> ~/.config/janitor/repos
+git clone https://github.com/anubhavitis/janitor && cd janitor
+just add ~/code/my-rust-repo     # repeat for each repo
+just setup                       # install + permissions walkthrough
+just check                       # should be all ✓
 ```
 
-- `HOUR` / `MINUTE` env vars override the schedule at install time.
-- `JANITOR_DAYS` (default 3): staleness threshold.
-- Log: `~/Library/Logs/janitor.log`
-- `just setup` installs and walks through permissions; `just check` verifies everything; `just permissions` lists what is needed.
-- `just` lists all commands.
+## What it does
+
+Every day at 10:00 local time (or when the Mac wakes, if it was asleep), for each repo in `~/.config/janitor/repos`:
+
+1. `git worktree prune`
+2. For each worktree, delete `target/` if nothing in it changed in the last 3 days
+3. Log what was deleted and free disk before → after
+
+Only paths ending in `/target` inside a worktree are ever removed. Source files and branches are never touched.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `just setup` | Install, open Full Disk Access settings if needed, then `just check` |
+| `just check` | ✓/✗ for install, schedule, last exit, repos, permissions |
+| `just permissions` | List required permissions and current status |
+| `just add <path>` / `just repos` | Add a repo / list watched repos |
+| `just sizes` | `target/` sizes across all watched worktrees |
+| `just run` | Trigger the scheduled job now |
+| `just run-local` | Run the cleanup in your terminal |
+| `just status` | launchd job state and schedule |
+| `just log` | Last 50 log lines |
+| `just install` / `just uninstall` | Install / remove the job only |
+
+## Configuration
+
+| Setting | Default | How |
+|---|---|---|
+| Schedule | 10:00 local | `HOUR=9 MINUTE=30 just install` |
+| Staleness | 3 days | `JANITOR_DAYS=7 just run-local` (scheduled job uses 3) |
+| Repos | none | `~/.config/janitor/repos`, one path per line |
+
+## Files
+
+| Path | What |
+|---|---|
+| `~/.local/bin/janitor-clean-targets` | Installed script |
+| `~/Library/LaunchAgents/local.janitor.clean-stale-targets.plist` | launchd job |
+| `~/.config/janitor/repos` | Watched repos |
+| `~/Library/Logs/janitor.log` | Log |
 
 ## macOS privacy
 
-If your repos live under `~/Documents`, `~/Desktop` or `~/Downloads`, give `/bin/bash` Full Disk Access
-(System Settings → Privacy & Security → Full Disk Access), or the job can't read them.
+launchd jobs can't read `~/Documents`, `~/Desktop`, `~/Downloads` or iCloud folders unless the program running them has Full Disk Access. If any watched repo or worktree lives there, grant it to `/bin/bash`:
+
+System Settings → Privacy & Security → Full Disk Access → **+** → ⌘⇧G → `/bin/bash`
+
+`just setup` opens that pane for you. `just check` verifies access by running a short launchd job under the same rules as the real one.
+
+Note: this grants Full Disk Access to every bash script launchd runs, not just janitor.
