@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: doctor.sh check | permissions | fda-ok
+# Usage: doctor.sh status | permissions | fda-ok
 set -u
 LABEL=local.janitor.clean-stale-targets
 BIN="$HOME/.local/bin/janitor-clean-targets"
@@ -55,7 +55,7 @@ fda_check() {
   fi
 }
 
-check() {
+status() {
   echo "Install"
   if [ -x "$BIN" ]; then
     cmp -s "$BIN" "$SRC/clean-stale-targets.sh" && ok "script installed: $BIN" || bad "installed script is outdated" "just install"
@@ -101,9 +101,9 @@ permissions() {
   fda_check
 }
 
-case "${1:-check}" in
-  check) check ;;
+case "${1:-status}" in
+  status) status ;;
   permissions) permissions ;;
   fda-ok) [ -z "$(probe)" ] ;;
-  *) echo "usage: $0 check|permissions|fda-ok"; exit 2 ;;
+  *) echo "usage: $0 status|permissions|fda-ok"; exit 2 ;;
 esac

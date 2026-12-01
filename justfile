@@ -9,17 +9,21 @@ default:
 # Install, open Full Disk Access settings if needed, then verify
 setup:
     ./install.sh
-    @[ -s "{{conf}}" ] && grep -qv '^\s*#' "{{conf}}" || echo "No repos yet: run 'just add <path>' then 'just check'"
-    @./doctor.sh fda-ok || { echo "Opening Full Disk Access: click +, press ⌘⇧G, enter /bin/bash, enable it, then run 'just check'"; open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"; }
-    @./doctor.sh check || true
+    @[ -s "{{conf}}" ] && grep -qv '^\s*#' "{{conf}}" || echo "No repos yet: run 'just add <path>' then 'just status'"
+    @./doctor.sh fda-ok || { echo "Opening Full Disk Access: click +, press ⌘⇧G, enter /bin/bash, enable it, then run 'just status'"; open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"; }
+    @./doctor.sh status || true
 
 # Install script + launchd job only (HOUR=10 MINUTE=0 by default)
 install:
     ./install.sh
 
-# Verify install, schedule, repos and permissions
+# Is cleanup required? Lists stale/active target/ dirs (dry run)
 check:
-    @./doctor.sh check
+    @./clean-stale-targets.sh --dry-run
+
+# Is the job installed and active, and are all permissions live?
+status:
+    @./doctor.sh status
 
 # List permissions janitor needs and their status
 permissions:
@@ -37,10 +41,6 @@ run:
 # Run the script directly in this shell
 run-local:
     ./clean-stale-targets.sh
-
-# Show launchd job state and schedule
-status:
-    launchctl print gui/$(id -u)/{{label}} | grep -E 'state|Hour|Minute|last exit'
 
 # Tail the log
 log:

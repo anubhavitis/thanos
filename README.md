@@ -14,7 +14,8 @@ Every git worktree of a Rust repo gets its own Cargo `target/`, often 10–100 G
 git clone https://github.com/anubhavitis/janitor && cd janitor
 just add ~/code/my-rust-repo     # repeat for each repo
 just setup                       # install + permissions walkthrough
-just check                       # should be all ✓
+just status                      # should be all ✓
+just check                       # is cleanup required?
 ```
 
 ## What it does
@@ -31,14 +32,14 @@ Only paths ending in `/target` inside a worktree are ever removed. Source files 
 
 | Command | Does |
 |---|---|
-| `just setup` | Install, open Full Disk Access settings if needed, then `just check` |
-| `just check` | ✓/✗ for install, schedule, last exit, repos, permissions |
+| `just setup` | Install, open Full Disk Access settings if needed, then `just status` |
+| `just status` | ✓/✗: job installed and active, schedule, last exit, repos, permissions live |
+| `just check` | Is cleanup required? Dry run listing stale/active `target/` dirs and GB reclaimable |
 | `just permissions` | List required permissions and current status |
 | `just add <path>` / `just repos` | Add a repo / list watched repos |
 | `just sizes` | `target/` sizes across all watched worktrees |
 | `just run` | Trigger the scheduled job now |
 | `just run-local` | Run the cleanup in your terminal |
-| `just status` | launchd job state and schedule |
 | `just log` | Last 50 log lines |
 | `just install` / `just uninstall` | Install / remove the job only |
 
@@ -65,6 +66,6 @@ launchd jobs can't read `~/Documents`, `~/Desktop`, `~/Downloads` or iCloud fold
 
 System Settings → Privacy & Security → Full Disk Access → **+** → ⌘⇧G → `/bin/bash`
 
-`just setup` opens that pane for you. `just check` verifies access by running a short launchd job under the same rules as the real one.
+`just setup` opens that pane for you. `just status` verifies access by running a short launchd job under the same rules as the real one.
 
 Note: this grants Full Disk Access to every bash script launchd runs, not just janitor.
