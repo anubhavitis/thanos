@@ -1,92 +1,125 @@
 #!/bin/bash
-# thanos: snaps away stale Cargo target/ dirs across git worktrees.
+# thanos: snaps away stale node_modules and Rust target/ dirs in idle git checkouts.
 set -euo pipefail
-LABEL=local.thanos.clean-stale-targets
 SHARE="$HOME/.local/share/thanos"
-CFG_DIR="$HOME/.config/thanos"
-REPOS="$CFG_DIR/repos"
-CFG="$CFG_DIR/config"
-PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+. "$SHARE/lib.sh"
 LOG="$HOME/Library/Logs/thanos.log"
-DOMAIN="gui/$(id -u)"
 FDA_PANE="x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 DEFAULT_TIME=10:00
 
 usage() {
-  cat <<EOF
+  cat <<EOF2
 thanos: perfectly balanced, as all disks should be.
+Deletes node_modules and Rust target/ in git checkouts idle for ${DAYS}+ days.
 
 Usage: thanos <command>
 
-  setup              Enable the daily job, walk through permissions, show status
-  status             Is the job enabled, and are all permissions live?
-  check              Is cleanup required? Dry run of stale/active target/ dirs
-  snap               Clean up now (in this terminal)
-  enable             Enable the daily job
-  disable            Disable the daily job (keeps config)
-  schedule <HH:MM>   Set daily run time, 24h local (now: $(saved_time))
-  add <path>         Watch a repo
-  repos              List watched repos
-  log [n]            Last n log lines (default 50)
-  permissions        List required permissions and their status
-  uninstall          Disable and remove thanos (keeps config and log)
-EOF
+  add repo <path> [at HH:MM]   Watch a repo and all its worktrees, daily at HH:MM local (default $DEFAULT_TIME)
+  add dir <path> [at HH:MM]    Watch every git checkout under a folder, daily at HH:MM local
+  remove <path>                Stop watching a repo or folder
+  list                         Watched repos/folders with their times
+  setup                        Enable all jobs, walk through permissions, show status
+  status                       Are all jobs enabled, and are permissions live?
+  check                        Is cleanup required? Dry run over everything watched
+  snap [path]                  Clean up now in this terminal (all, or one watched path)
+  enable | disable             Turn all daily jobs on / off (keeps config)
+  log [n]                      Last n log lines (default 50)
+  permissions                  Required permissions and their status
+  uninstall                    Remove thanos and its jobs (keeps config and log)
+EOF2
 }
 
-saved_time() { local t; t=$(sed -n 's/^TIME=//p' "$CFG" 2>/dev/null | tail -1 || true); echo "${t:-$DEFAULT_TIME}"; }
-loaded() { launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; }
-has_repos() { [ -f "$REPOS" ] && grep -qv '^\s*\(#\|$\)' "$REPOS"; }
+die() { echo "$*" >&2; exit 2; }
+xml() { local s=${1//&/&amp;}; s=${s//</&lt;}; s=${s//>/&gt;}; echo "$s"; }
 
-# Validates HH:MM, saves it, renders the plist. Prints normalized time.
-render() {
-  if ! [[ "$1" =~ ^([01]?[0-9]|2[0-3]):([0-5][0-9])$ ]]; then
-    echo "invalid time '$1': use HH:MM (24h), e.g. 09:30" >&2; exit 1
-  fi
-  local h=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]})) t
-  t=$(printf '%02d:%02d' "$h" "$m")
-  mkdir -p "$CFG_DIR" "$(dirname "$PLIST")"
-  echo "TIME=$t" > "$CFG"
-  sed -e "s#__LABEL__#$LABEL#" -e "s#__BIN__#$SHARE/snap.sh#" -e "s#__LOG__#$LOG#" \
-      -e "s#__HOUR__#$h#" -e "s#__MINUTE__#$m#" "$SHARE/thanos.plist.template" > "$PLIST"
-  plutil -lint "$PLIST" >/dev/null
-  echo "$t"
+# Writes the launchd plist for one watched path at one time.
+write_plist() {
+  local path="$1" time="$2"
+  parse_time "$time" || die "invalid time '$time': use HH:MM (24h), e.g. 09:30"
+  mkdir -p "$AGENTS_DIR"
+  cat > "$(plist_for "$path")" <<P
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$(label_for "$path")</string>
+  <key>ProgramArguments</key><array>
+    <string>$(xml "$SHARE/snap.sh")</string><string>--only</string><string>$(xml "$path")</string>
+  </array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>$HOUR</integer><key>Minute</key><integer>$MINUTE</integer></dict>
+  <key>StandardOutPath</key><string>$(xml "$LOG")</string>
+  <key>StandardErrorPath</key><string>$(xml "$LOG")</string>
+</dict>
+</plist>
+P
+  plutil -lint "$(plist_for "$path")" >/dev/null
 }
 
-load() {
-  launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-  launchctl bootstrap "$DOMAIN" "$PLIST"
+load_job() {
+  launchctl bootout "$DOMAIN/$(label_for "$1")" 2>/dev/null || true
+  launchctl bootstrap "$DOMAIN" "$(plist_for "$1")"
 }
+unload_job() { launchctl bootout "$DOMAIN/$(label_for "$1")" 2>/dev/null || true; }
 
-cmd_enable() {
-  local t; t=$(render "$(saved_time)")
-  load
-  echo "enabled: daily $t $(date +%Z)"
-}
-
-cmd_disable() {
-  launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null && echo "disabled" || echo "already disabled"
-}
-
-cmd_schedule() {
-  [ $# -eq 1 ] || { echo "usage: thanos schedule HH:MM" >&2; exit 2; }
-  local t; t=$(render "$1")
-  if loaded; then load; echo "enabled: daily $t $(date +%Z)"
-  else echo "schedule set to daily $t $(date +%Z); job is disabled (thanos enable)"; fi
-}
+each_entry() { watch_entries | while IFS="$TAB" read -r kind path time; do "$@" "$kind" "$path" "$time"; done; }
 
 cmd_add() {
-  [ $# -eq 1 ] || { echo "usage: thanos add <path>" >&2; exit 2; }
-  local p; p=$(cd "$1" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null) || { echo "not a git repo: $1" >&2; exit 1; }
-  mkdir -p "$CFG_DIR"; touch "$REPOS"
-  grep -qxF "$p" "$REPOS" && echo "already watching $p" || { echo "$p" >> "$REPOS"; echo "watching $p"; }
+  [ $# -eq 2 ] || [ $# -eq 4 -a "${3:-}" = at ] || die "usage: thanos add repo|dir <path> [at HH:MM]"
+  local kind="$1" time="${4:-$DEFAULT_TIME}" path
+  parse_time "$time" || die "invalid time '$time': use HH:MM (24h), e.g. 09:30"
+  case "$kind" in
+    repo) path=$(cd "$2" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null) || die "not a git repo: $2" ;;
+    dir)  path=$(cd "$2" 2>/dev/null && pwd -P) || die "not a folder: $2" ;;
+    *) die "usage: thanos add repo|dir <path> [at HH:MM]" ;;
+  esac
+  mkdir -p "$CFG_DIR"; touch "$WATCH_FILE"
+  { awk -F'\t' -v p="$path" '$2!=p' "$WATCH_FILE"; printf '%s\t%s\t%s\n' "$kind" "$path" "$HHMM"; } > "$WATCH_FILE.tmp"
+  mv "$WATCH_FILE.tmp" "$WATCH_FILE"
+  write_plist "$path" "$HHMM"
+  if [ -f "$DISABLED_FLAG" ]; then
+    echo "watching $kind $path daily at $HHMM $(date +%Z) (jobs are disabled: thanos enable)"
+  else
+    load_job "$path"; echo "watching $kind $path daily at $HHMM $(date +%Z)"
+  fi
 }
 
-cmd_repos() {
-  has_repos && grep -v '^\s*\(#\|$\)' "$REPOS" || echo "no repos (thanos add <path>)"
+cmd_remove() {
+  [ $# -eq 1 ] || die "usage: thanos remove <path>"
+  local path; path=$(cd "$1" 2>/dev/null && pwd -P || echo "$1")
+  watch_entries | awk -F'\t' -v p="$path" '$2==p{f=1} END{exit !f}' || die "not watched: $path"
+  awk -F'\t' -v p="$path" '$2!=p' "$WATCH_FILE" > "$WATCH_FILE.tmp"; mv "$WATCH_FILE.tmp" "$WATCH_FILE"
+  unload_job "$path"; rm -f "$(plist_for "$path")"
+  echo "stopped watching $path"
+}
+
+list_row() { printf '%-5s %-6s %-9s %s\n' "$1" "$3" "$(job_loaded "$2" && echo enabled || echo disabled)" "$2"; }
+cmd_list() {
+  watching_anything || { echo "nothing watched: thanos add repo|dir <path> [at HH:MM]"; return; }
+  printf '%-5s %-6s %-9s %s\n' KIND TIME STATE PATH
+  each_entry list_row
+}
+
+enable_one() { write_plist "$2" "$3"; load_job "$2"; }
+cmd_enable() {
+  watching_anything || die "nothing watched: thanos add repo|dir <path> [at HH:MM]"
+  rm -f "$DISABLED_FLAG"; each_entry enable_one
+  echo "enabled $(watch_entries | wc -l | tr -d ' ') job(s)"
+}
+disable_one() { unload_job "$2"; }
+cmd_disable() {
+  mkdir -p "$CFG_DIR"; touch "$DISABLED_FLAG"; each_entry disable_one
+  echo "disabled all jobs"
+}
+
+cmd_snap() {
+  if [ $# -eq 1 ]; then exec "$SHARE/snap.sh" --only "$(cd "$1" 2>/dev/null && pwd -P || echo "$1")"; fi
+  exec "$SHARE/snap.sh"
 }
 
 cmd_setup() {
-  has_repos || echo "No repos yet: thanos add <path>"
+  if ! watching_anything; then
+    echo "Nothing watched yet (required): thanos add repo <path> [at HH:MM]  or  thanos add dir <path> [at HH:MM]"; exit 1
+  fi
   cmd_enable
   if ! "$SHARE/doctor.sh" fda-ok; then
     echo "Opening Full Disk Access: click +, press ⌘⇧G, enter /bin/bash, enable it, then run 'thanos status'"
@@ -96,28 +129,29 @@ cmd_setup() {
   "$SHARE/doctor.sh" status || true
 }
 
+remove_one() { unload_job "$2"; rm -f "$(plist_for "$2")"; }
 cmd_uninstall() {
-  cmd_disable
-  rm -f "$PLIST" "$HOME/.local/bin/thanos"
-  rm -rf "$SHARE"
-  echo "removed thanos; kept $CFG_DIR and $LOG"
+  each_entry remove_one
+  rm -f "$HOME/.local/bin/thanos"; rm -rf "$SHARE"
+  echo "removed thanos and its jobs; kept $CFG_DIR and $LOG"
 }
 
 [ $# -gt 0 ] || { usage; exit 0; }
 cmd="$1"; shift
 case "$cmd" in
+  add) cmd_add "$@" ;;
+  remove) cmd_remove "$@" ;;
+  list) cmd_list ;;
   setup) cmd_setup ;;
   status) exec "$SHARE/doctor.sh" status ;;
   check) exec "$SHARE/snap.sh" --dry-run ;;
-  snap) exec "$SHARE/snap.sh" ;;
+  snap) cmd_snap "$@" ;;
   enable) cmd_enable ;;
   disable) cmd_disable ;;
-  schedule) cmd_schedule "$@" ;;
-  add) cmd_add "$@" ;;
-  repos) cmd_repos ;;
   log) tail -n "${1:-50}" "$LOG" 2>/dev/null || echo "no log yet" ;;
   permissions) exec "$SHARE/doctor.sh" permissions ;;
   uninstall) cmd_uninstall ;;
+  schedule) die "per-path now: thanos add repo|dir <path> at HH:MM" ;;
   help|-h|--help) usage ;;
   *) echo "unknown command: $cmd" >&2; usage >&2; exit 2 ;;
 esac

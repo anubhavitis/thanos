@@ -2,7 +2,7 @@
 
 *"Perfectly balanced, as all disks should be."*
 
-Every git worktree of a Rust repo gets its own Cargo `target/`, often 10–100 GB each. thanos is a daily macOS launchd job that deletes `target/` in worktrees that haven't been built recently. Worktrees you are actively using keep their build cache.
+Dependency and build folders pile up fast: every git worktree gets its own `node_modules` and Cargo `target/`, often gigabytes each. thanos is a macOS launchd tool that deletes them in git checkouts you haven't touched for a few days. Checkouts you're actively working in keep everything.
 
 ## Requirements
 
@@ -14,67 +14,72 @@ Every git worktree of a Rust repo gets its own Cargo `target/`, often 10–100 G
 
 ```sh
 git clone https://github.com/anubhavitis/thanos && cd thanos
-./install.sh                     # installs the `thanos` command
-thanos add ~/code/my-rust-repo   # repeat for each repo
-thanos setup                     # enable daily job + permissions walkthrough
-thanos status                    # should be all ✓
-thanos check                     # is cleanup required?
+./install.sh                                  # installs the `thanos` command
+thanos add repo ~/code/my-app at 10:00        # a repo and all its worktrees
+thanos add dir ~/code at 22:30                # every git checkout under a folder
+thanos setup                                  # enable jobs + permissions walkthrough
+thanos status                                 # should be all ✓
+thanos check                                  # is cleanup required?
 ```
 
-To update: `git pull && ./install.sh`.
+You must watch at least one repo or folder; nothing runs otherwise. To update thanos: `git pull && ./install.sh`.
 
 ## What it does
 
-Every day at the configured time (default 10:00 local; if the Mac was asleep, on wake), for each watched repo:
+Each watched repo or folder gets its own daily job at its own time (local; if the Mac was asleep, the job runs on wake). For every git checkout it covers:
 
-1. `git worktree prune`
-2. For each worktree, delete `target/` if nothing in it changed in the last 3 days
-3. Log what was deleted and free disk before → after
-4. If anything was deleted, show a macOS notification: "Freed N GB · Snapped X stale target/ dirs"
+1. **Is it idle?** No git activity (commits, checkouts, staging) and no file changed for 3 days. If not idle, nothing is touched.
+2. **If idle, delete:**
+   - every `node_modules` (including nested ones in monorepos)
+   - every `target/` that sits next to a `Cargo.toml`
+3. Log what was deleted and free disk before → after.
+4. If anything was deleted, show a macOS notification: "Freed N GB · Snapped X dirs".
 
-Only paths ending in `/target` inside a worktree are ever removed. Source files and branches are never touched.
+What's covered:
+
+| Watch | Covers |
+|---|---|
+| `repo <path>` | The repo and all its git worktrees, wherever they live |
+| `dir <path>` | Every git checkout found under the folder (up to 8 levels deep) |
+
+Never touched: non-git folders, source files, branches, `target/` folders that aren't Rust builds. A worktree nested inside another checkout is judged on its own activity.
 
 ## Commands
 
 | Command | Does |
 |---|---|
-| `thanos setup` | Enable the daily job, open Full Disk Access settings if needed, then `thanos status` |
-| `thanos status` | ✓/✗: job enabled, schedule, last exit, repos, Full Disk Access live |
-| `thanos check` | Is cleanup required? Dry run listing stale/active `target/` dirs and GB reclaimable |
-| `thanos snap` | Clean up now, in this terminal |
-| `thanos enable` / `thanos disable` | Turn the daily job on / off (config kept) |
-| `thanos schedule HH:MM` | Set the daily run time (24h, local) |
-| `thanos add <path>` / `thanos repos` | Watch a repo / list watched repos |
+| `thanos add repo <path> [at HH:MM]` | Watch a repo and its worktrees, daily at HH:MM (default 10:00). Re-run to change the time. |
+| `thanos add dir <path> [at HH:MM]` | Watch every git checkout under a folder |
+| `thanos remove <path>` | Stop watching |
+| `thanos list` | Watched repos/folders with time and state |
+| `thanos setup` | Enable all jobs, open Full Disk Access settings if needed, then `thanos status` |
+| `thanos status` | ✓/✗ per watched path (job enabled, time, last exit) and Full Disk Access |
+| `thanos check` | Is cleanup required? Dry run listing stale/active dirs and space reclaimable |
+| `thanos snap [path]` | Clean up now in this terminal: everything, or one watched path |
+| `thanos enable` / `thanos disable` | Turn all jobs on / off (config kept) |
 | `thanos log [n]` | Last n log lines (default 50) |
-| `thanos permissions` | List required permissions and their status |
-| `thanos uninstall` | Disable and remove thanos (keeps config and log) |
+| `thanos permissions` | Required permissions and their status |
+| `thanos uninstall` | Remove thanos and its jobs (keeps config and log) |
 
-## Configuration
-
-| Setting | Default | How |
-|---|---|---|
-| Schedule | 10:00 local | `thanos schedule 09:30` |
-| Staleness | 3 days | `THANOS_DAYS=7 thanos snap` (scheduled job uses 3) |
-| Repos | none | `thanos add <path>` |
+Idle threshold: 3 days. Override for a manual run with `THANOS_DAYS=7 thanos snap`.
 
 ## Files
 
 | Path | What |
 |---|---|
 | `~/.local/bin/thanos` | The command |
-| `~/.local/share/thanos/` | Scripts the command and the daily job run |
-| `~/Library/LaunchAgents/local.thanos.clean-stale-targets.plist` | launchd job |
-| `~/.config/thanos/repos` | Watched repos |
-| `~/.config/thanos/config` | Run time (`TIME=HH:MM`) |
+| `~/.local/share/thanos/` | Scripts the command and the jobs run |
+| `~/Library/LaunchAgents/local.thanos.<id>.plist` | One launchd job per watched path |
+| `~/.config/thanos/watch` | Watched paths: `kind<TAB>path<TAB>HH:MM` |
 | `~/Library/Logs/thanos.log` | Log |
 
 ## macOS privacy
 
-launchd jobs can't read `~/Documents`, `~/Desktop`, `~/Downloads` or iCloud folders unless the program running them has Full Disk Access. If any watched repo or worktree lives there, grant it to `/bin/bash`:
+launchd jobs can't read `~/Documents`, `~/Desktop`, `~/Downloads` or iCloud folders unless the program running them has Full Disk Access. If anything you watch lives there, grant it to `/bin/bash`:
 
 System Settings → Privacy & Security → Full Disk Access → **+** → ⌘⇧G → `/bin/bash`
 
-`thanos setup` opens that pane for you. `thanos status` verifies access by running a short launchd job under the same rules as the real one.
+`thanos setup` opens that pane for you. `thanos status` verifies access by running a short launchd job under the same rules as the real ones.
 
 Note: this grants Full Disk Access to every bash script launchd runs, not just thanos.
 

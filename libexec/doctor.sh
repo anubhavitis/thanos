@@ -1,26 +1,16 @@
 #!/bin/bash
 # Internal helper for `thanos`. Usage: doctor.sh status | permissions | fda-ok
 set -u
-LABEL=local.thanos.clean-stale-targets
 SHARE="$HOME/.local/share/thanos"
-PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-CONF="$HOME/.config/thanos/repos"
-CFG="$HOME/.config/thanos/config"
 FDA_PANE="x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+. "$(dirname "$0")/lib.sh"
 fails=0
 
 ok()   { printf '  \033[32m✓\033[0m %s\n' "$1"; }
 bad()  { printf '  \033[31m✗\033[0m %s\n' "$1"; [ -n "${2:-}" ] && printf '      → %s\n' "$2"; fails=$((fails+1)); }
 
-repos() { [ -f "$CONF" ] && grep -v '^\s*#' "$CONF" | sed "s#^~#$HOME#" | grep -v '^\s*$'; }
-
-# Paths the job touches: each repo plus all its worktrees.
-paths() {
-  repos | while IFS= read -r r; do
-    echo "$r"
-    git -C "$r" worktree list --porcelain 2>/dev/null | awk '/^worktree /{print substr($0,10)}'
-  done | sort -u
-}
+# Paths the job reads: watched repos and dirs, plus every checkout found.
+paths() { { watch_entries | cut -f2; watch_entries | checkouts_of; } | sort -u; }
 
 # Runs ls on every path as a one-off launchd job (same TCC context as the real job).
 # Prints unreadable paths; empty output = all readable.
@@ -31,56 +21,56 @@ probe() {
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>Label</key><string>$LABEL.probe</string>
+  <key>Label</key><string>$LABEL_PREFIX.probe</string>
   <key>ProgramArguments</key><array><string>/bin/bash</string><string>-c</string>
   <string>while IFS= read -r p; do ls "\$p" &gt;/dev/null 2&gt;&amp;1 || echo "\$p"; done &lt; "$dir/paths" &gt; "$dir/out"; touch "$dir/done"</string></array>
   <key>RunAtLoad</key><true/>
 </dict></plist>
 P
-  launchctl bootout "gui/$(id -u)/$LABEL.probe" 2>/dev/null
-  launchctl bootstrap "gui/$(id -u)" "$dir/probe.plist" 2>/dev/null
+  launchctl bootout "$DOMAIN/$LABEL_PREFIX.probe" 2>/dev/null
+  launchctl bootstrap "$DOMAIN" "$dir/probe.plist" 2>/dev/null
   for _ in $(seq 1 50); do [ -f "$dir/done" ] && break; sleep 0.2; done
-  launchctl bootout "gui/$(id -u)/$LABEL.probe" 2>/dev/null
+  launchctl bootout "$DOMAIN/$LABEL_PREFIX.probe" 2>/dev/null
   if [ -f "$dir/done" ]; then cat "$dir/out"; else echo "__timeout__"; fi
   rm -rf "$dir"
 }
 
 fda_check() {
-  if [ -z "$(repos)" ]; then bad "Full Disk Access: no repos to test" "thanos add <path>"; return; fi
+  watching_anything || { bad "Full Disk Access: nothing watched to test" "thanos add repo|dir <path> [at HH:MM]"; return; }
   local denied; denied=$(probe)
-  if [ -z "$denied" ]; then ok "Full Disk Access (/bin/bash): background job can read all $(paths | wc -l | tr -d ' ') repo/worktree paths"
+  if [ -z "$denied" ]; then ok "Full Disk Access (/bin/bash): background job can read all $(paths | wc -l | tr -d ' ') watched paths"
   elif [ "$denied" = "__timeout__" ]; then bad "Full Disk Access: probe job timed out"
   else bad "Full Disk Access (/bin/bash): background job blocked on $(echo "$denied" | wc -l | tr -d ' ') path(s), e.g. $(echo "$denied" | head -1)" \
          "System Settings → Privacy & Security → Full Disk Access → + → ⌘⇧G /bin/bash  (thanos setup opens it)"
   fi
 }
 
+# One watched entry: path valid, job enabled at the configured time, last run ok.
+entry_status() {
+  local kind="$1" path="$2" want="$3" info h m e
+  case "$kind" in
+    repo) git -C "$path" rev-parse --git-dir >/dev/null 2>&1 || { bad "$kind $path: not a git repo" "thanos remove $path"; return; } ;;
+    dir)  [ -d "$path" ] || { bad "$kind $path: folder missing" "thanos remove $path"; return; } ;;
+  esac
+  info=$(launchctl print "$DOMAIN/$(label_for "$path")" 2>/dev/null) || { bad "$kind $path: job disabled" "thanos enable"; return; }
+  h=$(awk '/"Hour"/{print $3}' <<< "$info"); m=$(awk '/"Minute"/{print $3}' <<< "$info")
+  e=$(awk -F'= ' '/last exit code/{print $2}' <<< "$info")
+  [ "$(printf '%02d:%02d' "$h" "$m")" = "$want" ] || { bad "$kind $path: job runs at $(printf '%02d:%02d' "$h" "$m"), config says $want" "thanos enable"; return; }
+  case "$e" in
+    0|"(never exited)") ok "$kind $path: daily $want $(date +%Z), last exit $e" ;;
+    *) bad "$kind $path: daily $want, last exit $e" "thanos log" ;;
+  esac
+}
+
 status() {
   echo "Install"
   command -v thanos >/dev/null && ok "thanos on PATH: $(command -v thanos) (version $(cat "$SHARE/VERSION" 2>/dev/null || echo unknown))" \
     || bad "thanos not on PATH" "add ~/.local/bin to PATH"
-  [ -f "$PLIST" ] && ok "launchd plist: $PLIST" || bad "launchd plist missing" "thanos enable"
 
-  echo "Schedule"
-  local info; info=$(launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null)
-  if [ -n "$info" ]; then
-    local h m e
-    h=$(echo "$info" | awk '/"Hour"/{print $3}'); m=$(echo "$info" | awk '/"Minute"/{print $3}')
-    e=$(echo "$info" | awk -F'= ' '/last exit code/{print $2}')
-    local loaded_t want_t
-    loaded_t=$(printf '%02d:%02d' "$h" "$m")
-    want_t=$(sed -n 's/^TIME=//p' "$CFG" 2>/dev/null | tail -1)
-    ok "job enabled: daily $loaded_t $(date +%Z)"
-    [ -z "$want_t" ] || [ "$want_t" = "$loaded_t" ] || bad "config says $want_t but job runs at $loaded_t" "thanos schedule $want_t"
-    case "$e" in 0|"(never exited)") ok "last exit: $e" ;; *) bad "last exit: $e" "thanos log" ;; esac
-  else bad "job disabled" "thanos enable"; fi
-
-  echo "Repos"
-  if [ -n "$(repos)" ]; then
-    repos | while IFS= read -r r; do
-      git -C "$r" rev-parse --git-dir >/dev/null 2>&1 && ok "$r" || bad "not a git repo: $r" "edit $CONF"
-    done
-  else bad "no repos in $CONF" "thanos add <path>"; fi
+  echo "Watching"
+  local kind path time
+  while IFS="$TAB" read -r kind path time; do entry_status "$kind" "$path" "$time"; done < <(watch_entries)
+  watching_anything || bad "nothing watched (required)" "thanos add repo|dir <path> [at HH:MM]"
 
   echo "Permissions"
   fda_check
@@ -94,12 +84,12 @@ permissions() {
   echo
   printf '  %-36s %s\n' "Full Disk Access: /bin/bash" "only if a repo/worktree is under ~/Documents, ~/Desktop, ~/Downloads or iCloud;"
   printf '  %-36s %s\n' "" "launchd jobs can't read those folders without it. Grant: thanos setup"
-  printf '  %-36s %s\n' "Write ~/Library/LaunchAgents" "user-owned, no prompt; holds the job plist"
+  printf '  %-36s %s\n' "Write ~/Library/LaunchAgents" "user-owned, no prompt; one job per watched path"
   printf '  %-36s %s\n' "Write ~/.local/bin, ~/.local/share" "user-owned, no prompt; thanos command and scripts"
-  printf '  %-36s %s\n' "Write ~/.config/thanos" "user-owned, no prompt; repo list and run time"
+  printf '  %-36s %s\n' "Write ~/.config/thanos" "user-owned, no prompt; watched repos/dirs and times"
   printf '  %-36s %s\n' "Write ~/Library/Logs/thanos.log" "user-owned, no prompt; job log"
   printf '  %-36s %s\n' "Notifications: Script Editor" "System Settings → Notifications → Script Editor (if you see none)"
-  printf '  %-36s %s\n' "Delete <worktree>/target" "your own files; no prompt"
+  printf '  %-36s %s\n' "Delete node_modules, target/" "your own files in idle checkouts; no prompt"
   echo
   echo "Status:"
   fda_check
