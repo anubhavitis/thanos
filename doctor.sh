@@ -5,6 +5,7 @@ LABEL=local.janitor.clean-stale-targets
 BIN="$HOME/.local/bin/janitor-clean-targets"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 CONF="$HOME/.config/janitor/repos"
+CFG="$HOME/.config/janitor/config"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 FDA_PANE="x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 fails=0
@@ -68,9 +69,13 @@ status() {
     local h m e
     h=$(echo "$info" | awk '/"Hour"/{print $3}'); m=$(echo "$info" | awk '/"Minute"/{print $3}')
     e=$(echo "$info" | awk -F'= ' '/last exit code/{print $2}')
-    ok "job active: daily $(printf '%02d:%02d' "$h" "$m") $(date +%Z)"
+    local loaded_t want_t
+    loaded_t=$(printf '%02d:%02d' "$h" "$m")
+    want_t=$(sed -n 's/^TIME=//p' "$CFG" 2>/dev/null | tail -1)
+    ok "job enabled: daily $loaded_t $(date +%Z)"
+    [ -z "$want_t" ] || [ "$want_t" = "$loaded_t" ] || bad "config says $want_t but job runs at $loaded_t" "just schedule $want_t"
     case "$e" in 0|"(never exited)") ok "last exit: $e" ;; *) bad "last exit: $e" "just log" ;; esac
-  else bad "job not loaded in launchd" "just setup"; fi
+  else bad "job disabled" "just enable"; fi
 
   echo "Repos"
   if [ -n "$(repos)" ]; then

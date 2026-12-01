@@ -13,9 +13,21 @@ setup:
     @./doctor.sh fda-ok || { echo "Opening Full Disk Access: click +, press ⌘⇧G, enter /bin/bash, enable it, then run 'just status'"; open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"; }
     @./doctor.sh status || true
 
-# Install script + launchd job only (HOUR=10 MINUTE=0 by default)
+# Install script + launchd job and enable it (no permission walkthrough)
 install:
     ./install.sh
+
+# Enable the daily job
+enable:
+    @./install.sh
+
+# Disable the daily job (keeps files and config)
+disable:
+    @launchctl bootout gui/$(id -u)/{{label}} 2>/dev/null && echo "disabled" || echo "already disabled"
+
+# Set daily run time, e.g. just schedule 09:30 (24h, local time)
+schedule time:
+    @TIME={{time}} ./install.sh --keep-state
 
 # Is cleanup required? Lists stale/active target/ dirs (dry run)
 check:
@@ -29,7 +41,7 @@ status:
 permissions:
     @./doctor.sh permissions
 
-# Unload launchd job and remove installed files
+# Disable the job and remove installed files
 uninstall:
     -launchctl bootout gui/$(id -u)/{{label}}
     rm -f "{{plist}}" "$HOME/.local/bin/janitor-clean-targets"

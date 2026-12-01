@@ -20,7 +20,7 @@ just check                       # is cleanup required?
 
 ## What it does
 
-Every day at 10:00 local time (or when the Mac wakes, if it was asleep), for each repo in `~/.config/janitor/repos`:
+Every day at the configured time (default 10:00 local) (or when the Mac wakes, if it was asleep), for each repo in `~/.config/janitor/repos`:
 
 1. `git worktree prune`
 2. For each worktree, delete `target/` if nothing in it changed in the last 3 days
@@ -38,16 +38,18 @@ Only paths ending in `/target` inside a worktree are ever removed. Source files 
 | `just permissions` | List required permissions and current status |
 | `just add <path>` / `just repos` | Add a repo / list watched repos |
 | `just sizes` | `target/` sizes across all watched worktrees |
+| `just enable` / `just disable` | Turn the daily job on / off (files and config kept) |
+| `just schedule HH:MM` | Set the daily run time (24h, local) |
 | `just run` | Trigger the scheduled job now |
 | `just run-local` | Run the cleanup in your terminal |
 | `just log` | Last 50 log lines |
-| `just install` / `just uninstall` | Install / remove the job only |
+| `just install` / `just uninstall` | Install and enable / remove the job |
 
 ## Configuration
 
 | Setting | Default | How |
 |---|---|---|
-| Schedule | 10:00 local | `HOUR=9 MINUTE=30 just install` |
+| Schedule | 10:00 local | `just schedule 09:30` (saved in `~/.config/janitor/config`) |
 | Staleness | 3 days | `JANITOR_DAYS=7 just run-local` (scheduled job uses 3) |
 | Repos | none | `~/.config/janitor/repos`, one path per line |
 
@@ -58,6 +60,7 @@ Only paths ending in `/target` inside a worktree are ever removed. Source files 
 | `~/.local/bin/janitor-clean-targets` | Installed script |
 | `~/Library/LaunchAgents/local.janitor.clean-stale-targets.plist` | launchd job |
 | `~/.config/janitor/repos` | Watched repos |
+| `~/.config/janitor/config` | Run time (`TIME=HH:MM`) |
 | `~/Library/Logs/janitor.log` | Log |
 
 ## macOS privacy
