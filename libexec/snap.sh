@@ -44,7 +44,7 @@ if [ "$DRY" -eq 1 ]; then
   echo
   echo "Stale  (>${DAYS}d): $stale target/ dirs, $((stale_kb/1048576)) GB reclaimable"
   echo "Active (<${DAYS}d): $active target/ dirs, $((active_kb/1048576)) GB kept"
-  [ "$stale" -eq 0 ] && echo "No cleanup required." || echo "Cleanup required: just run"
+  [ "$stale" -eq 0 ] && echo "No cleanup required." || echo "Cleanup required: thanos snap"
 else
   after=$(df -g / | awk 'NR==2{print $4}')
   echo "deleted $stale dirs ($((stale_kb/1048576)) GB); free: ${before}G -> ${after}G"

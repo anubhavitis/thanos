@@ -1,0 +1,123 @@
+#!/bin/bash
+# thanos: snaps away stale Cargo target/ dirs across git worktrees.
+set -euo pipefail
+LABEL=local.thanos.clean-stale-targets
+SHARE="$HOME/.local/share/thanos"
+CFG_DIR="$HOME/.config/thanos"
+REPOS="$CFG_DIR/repos"
+CFG="$CFG_DIR/config"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+LOG="$HOME/Library/Logs/thanos.log"
+DOMAIN="gui/$(id -u)"
+FDA_PANE="x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+DEFAULT_TIME=10:00
+
+usage() {
+  cat <<EOF
+thanos: perfectly balanced, as all disks should be.
+
+Usage: thanos <command>
+
+  setup              Enable the daily job, walk through permissions, show status
+  status             Is the job enabled, and are all permissions live?
+  check              Is cleanup required? Dry run of stale/active target/ dirs
+  snap               Clean up now (in this terminal)
+  enable             Enable the daily job
+  disable            Disable the daily job (keeps config)
+  schedule <HH:MM>   Set daily run time, 24h local (now: $(saved_time))
+  add <path>         Watch a repo
+  repos              List watched repos
+  log [n]            Last n log lines (default 50)
+  permissions        List required permissions and their status
+  uninstall          Disable and remove thanos (keeps config and log)
+EOF
+}
+
+saved_time() { local t; t=$(sed -n 's/^TIME=//p' "$CFG" 2>/dev/null | tail -1 || true); echo "${t:-$DEFAULT_TIME}"; }
+loaded() { launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; }
+has_repos() { [ -f "$REPOS" ] && grep -qv '^\s*\(#\|$\)' "$REPOS"; }
+
+# Validates HH:MM, saves it, renders the plist. Prints normalized time.
+render() {
+  if ! [[ "$1" =~ ^([01]?[0-9]|2[0-3]):([0-5][0-9])$ ]]; then
+    echo "invalid time '$1': use HH:MM (24h), e.g. 09:30" >&2; exit 1
+  fi
+  local h=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]})) t
+  t=$(printf '%02d:%02d' "$h" "$m")
+  mkdir -p "$CFG_DIR" "$(dirname "$PLIST")"
+  echo "TIME=$t" > "$CFG"
+  sed -e "s#__LABEL__#$LABEL#" -e "s#__BIN__#$SHARE/snap.sh#" -e "s#__LOG__#$LOG#" \
+      -e "s#__HOUR__#$h#" -e "s#__MINUTE__#$m#" "$SHARE/thanos.plist.template" > "$PLIST"
+  plutil -lint "$PLIST" >/dev/null
+  echo "$t"
+}
+
+load() {
+  launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+  launchctl bootstrap "$DOMAIN" "$PLIST"
+}
+
+cmd_enable() {
+  local t; t=$(render "$(saved_time)")
+  load
+  echo "enabled: daily $t $(date +%Z)"
+}
+
+cmd_disable() {
+  launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null && echo "disabled" || echo "already disabled"
+}
+
+cmd_schedule() {
+  [ $# -eq 1 ] || { echo "usage: thanos schedule HH:MM" >&2; exit 2; }
+  local t; t=$(render "$1")
+  if loaded; then load; echo "enabled: daily $t $(date +%Z)"
+  else echo "schedule set to daily $t $(date +%Z); job is disabled (thanos enable)"; fi
+}
+
+cmd_add() {
+  [ $# -eq 1 ] || { echo "usage: thanos add <path>" >&2; exit 2; }
+  local p; p=$(cd "$1" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null) || { echo "not a git repo: $1" >&2; exit 1; }
+  mkdir -p "$CFG_DIR"; touch "$REPOS"
+  grep -qxF "$p" "$REPOS" && echo "already watching $p" || { echo "$p" >> "$REPOS"; echo "watching $p"; }
+}
+
+cmd_repos() {
+  has_repos && grep -v '^\s*\(#\|$\)' "$REPOS" || echo "no repos (thanos add <path>)"
+}
+
+cmd_setup() {
+  has_repos || echo "No repos yet: thanos add <path>"
+  cmd_enable
+  if ! "$SHARE/doctor.sh" fda-ok; then
+    echo "Opening Full Disk Access: click +, press ⌘⇧G, enter /bin/bash, enable it, then run 'thanos status'"
+    open "$FDA_PANE"
+  fi
+  echo
+  "$SHARE/doctor.sh" status || true
+}
+
+cmd_uninstall() {
+  cmd_disable
+  rm -f "$PLIST" "$HOME/.local/bin/thanos"
+  rm -rf "$SHARE"
+  echo "removed thanos; kept $CFG_DIR and $LOG"
+}
+
+[ $# -gt 0 ] || { usage; exit 0; }
+cmd="$1"; shift
+case "$cmd" in
+  setup) cmd_setup ;;
+  status) exec "$SHARE/doctor.sh" status ;;
+  check) exec "$SHARE/snap.sh" --dry-run ;;
+  snap) exec "$SHARE/snap.sh" ;;
+  enable) cmd_enable ;;
+  disable) cmd_disable ;;
+  schedule) cmd_schedule "$@" ;;
+  add) cmd_add "$@" ;;
+  repos) cmd_repos ;;
+  log) tail -n "${1:-50}" "$LOG" 2>/dev/null || echo "no log yet" ;;
+  permissions) exec "$SHARE/doctor.sh" permissions ;;
+  uninstall) cmd_uninstall ;;
+  help|-h|--help) usage ;;
+  *) echo "unknown command: $cmd" >&2; usage >&2; exit 2 ;;
+esac

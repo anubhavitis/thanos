@@ -1,12 +1,11 @@
 #!/bin/bash
-# Usage: doctor.sh status | permissions | fda-ok
+# Internal helper for `thanos`. Usage: doctor.sh status | permissions | fda-ok
 set -u
 LABEL=local.thanos.clean-stale-targets
-BIN="$HOME/.local/bin/thanos"
+SHARE="$HOME/.local/share/thanos"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 CONF="$HOME/.config/thanos/repos"
 CFG="$HOME/.config/thanos/config"
-SRC="$(cd "$(dirname "$0")" && pwd)"
 FDA_PANE="x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 fails=0
 
@@ -47,21 +46,20 @@ P
 }
 
 fda_check() {
-  if [ -z "$(repos)" ]; then bad "Full Disk Access: no repos to test" "just add <path>"; return; fi
+  if [ -z "$(repos)" ]; then bad "Full Disk Access: no repos to test" "thanos add <path>"; return; fi
   local denied; denied=$(probe)
   if [ -z "$denied" ]; then ok "Full Disk Access (/bin/bash): background job can read all $(paths | wc -l | tr -d ' ') repo/worktree paths"
   elif [ "$denied" = "__timeout__" ]; then bad "Full Disk Access: probe job timed out"
   else bad "Full Disk Access (/bin/bash): background job blocked on $(echo "$denied" | wc -l | tr -d ' ') path(s), e.g. $(echo "$denied" | head -1)" \
-         "System Settings → Privacy & Security → Full Disk Access → + → ⌘⇧G /bin/bash  (just setup opens it)"
+         "System Settings → Privacy & Security → Full Disk Access → + → ⌘⇧G /bin/bash  (thanos setup opens it)"
   fi
 }
 
 status() {
   echo "Install"
-  if [ -x "$BIN" ]; then
-    cmp -s "$BIN" "$SRC/clean-stale-targets.sh" && ok "script installed: $BIN" || bad "installed script is outdated" "just install"
-  else bad "script not installed" "just setup"; fi
-  [ -f "$PLIST" ] && ok "launchd plist: $PLIST" || bad "launchd plist missing" "just setup"
+  command -v thanos >/dev/null && ok "thanos on PATH: $(command -v thanos) (version $(cat "$SHARE/VERSION" 2>/dev/null || echo unknown))" \
+    || bad "thanos not on PATH" "add ~/.local/bin to PATH"
+  [ -f "$PLIST" ] && ok "launchd plist: $PLIST" || bad "launchd plist missing" "thanos enable"
 
   echo "Schedule"
   local info; info=$(launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null)
@@ -73,16 +71,16 @@ status() {
     loaded_t=$(printf '%02d:%02d' "$h" "$m")
     want_t=$(sed -n 's/^TIME=//p' "$CFG" 2>/dev/null | tail -1)
     ok "job enabled: daily $loaded_t $(date +%Z)"
-    [ -z "$want_t" ] || [ "$want_t" = "$loaded_t" ] || bad "config says $want_t but job runs at $loaded_t" "just schedule $want_t"
-    case "$e" in 0|"(never exited)") ok "last exit: $e" ;; *) bad "last exit: $e" "just log" ;; esac
-  else bad "job disabled" "just enable"; fi
+    [ -z "$want_t" ] || [ "$want_t" = "$loaded_t" ] || bad "config says $want_t but job runs at $loaded_t" "thanos schedule $want_t"
+    case "$e" in 0|"(never exited)") ok "last exit: $e" ;; *) bad "last exit: $e" "thanos log" ;; esac
+  else bad "job disabled" "thanos enable"; fi
 
   echo "Repos"
   if [ -n "$(repos)" ]; then
     repos | while IFS= read -r r; do
       git -C "$r" rev-parse --git-dir >/dev/null 2>&1 && ok "$r" || bad "not a git repo: $r" "edit $CONF"
     done
-  else bad "no repos in $CONF" "just add <path>"; fi
+  else bad "no repos in $CONF" "thanos add <path>"; fi
 
   echo "Permissions"
   fda_check
@@ -94,13 +92,13 @@ status() {
 permissions() {
   echo "Permissions thanos needs:"
   echo
-  printf '  %-34s %s\n' "Full Disk Access: /bin/bash" "only if a repo/worktree is under ~/Documents, ~/Desktop, ~/Downloads or iCloud;"
-  printf '  %-34s %s\n' "" "launchd jobs can't read those folders without it. Grant: just setup"
-  printf '  %-34s %s\n' "Write ~/Library/LaunchAgents" "user-owned, no prompt; holds the job plist"
-  printf '  %-34s %s\n' "Write ~/.local/bin" "user-owned, no prompt; holds the installed script"
-  printf '  %-34s %s\n' "Write ~/.config/thanos" "user-owned, no prompt; repo list"
-  printf '  %-34s %s\n' "Write ~/Library/Logs/thanos.log" "user-owned, no prompt; job log"
-  printf '  %-34s %s\n' "Delete <worktree>/target" "your own files; no prompt"
+  printf '  %-36s %s\n' "Full Disk Access: /bin/bash" "only if a repo/worktree is under ~/Documents, ~/Desktop, ~/Downloads or iCloud;"
+  printf '  %-36s %s\n' "" "launchd jobs can't read those folders without it. Grant: thanos setup"
+  printf '  %-36s %s\n' "Write ~/Library/LaunchAgents" "user-owned, no prompt; holds the job plist"
+  printf '  %-36s %s\n' "Write ~/.local/bin, ~/.local/share" "user-owned, no prompt; thanos command and scripts"
+  printf '  %-36s %s\n' "Write ~/.config/thanos" "user-owned, no prompt; repo list and run time"
+  printf '  %-36s %s\n' "Write ~/Library/Logs/thanos.log" "user-owned, no prompt; job log"
+  printf '  %-36s %s\n' "Delete <worktree>/target" "your own files; no prompt"
   echo
   echo "Status:"
   fda_check

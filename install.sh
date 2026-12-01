@@ -1,40 +1,20 @@
 #!/bin/bash
-# Installs the script outside ~/Documents (macOS blocks launchd from there) and renders the launchd job.
-# Time comes from $TIME, else ~/.config/thanos/config, else 10:00.
-# Usage: install.sh               install and enable the job
-#        install.sh --keep-state  install; reload the job only if it is already enabled
+# Installs the `thanos` command. Scripts go outside ~/Documents because macOS blocks launchd from there.
 set -euo pipefail
-LABEL=local.thanos.clean-stale-targets
 SRC="$(cd "$(dirname "$0")" && pwd)"
+SHARE="$HOME/.local/share/thanos"
 BIN="$HOME/.local/bin/thanos"
-PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-LOG="$HOME/Library/Logs/thanos.log"
-REPOS="$HOME/.config/thanos/repos"
-CFG="$HOME/.config/thanos/config"
-DOMAIN="gui/$(id -u)"
+LABEL=local.thanos.clean-stale-targets
 
-saved_time() { [ -f "$CFG" ] && sed -n 's/^TIME=//p' "$CFG" | tail -1 || true; }
-TIME="${TIME:-$(saved_time)}"
-TIME="${TIME:-10:00}"
-if ! [[ "$TIME" =~ ^([01]?[0-9]|2[0-3]):([0-5][0-9])$ ]]; then
-  echo "invalid time '$TIME': use HH:MM (24h), e.g. 09:30"; exit 1
-fi
-HOUR=$((10#${BASH_REMATCH[1]})); MINUTE=$((10#${BASH_REMATCH[2]}))
-TIME=$(printf '%02d:%02d' "$HOUR" "$MINUTE")
+mkdir -p "$SHARE" "$(dirname "$BIN")"
+install -m 755 "$SRC/libexec/snap.sh" "$SRC/libexec/doctor.sh" "$SHARE/"
+install -m 644 "$SRC/libexec/thanos.plist.template" "$SHARE/"
+install -m 755 "$SRC/bin/thanos" "$BIN"
+git -C "$SRC" rev-parse --short HEAD > "$SHARE/VERSION" 2>/dev/null || echo unknown > "$SHARE/VERSION"
 
-mkdir -p "$(dirname "$BIN")" "$(dirname "$REPOS")" "$(dirname "$PLIST")"
-install -m 755 "$SRC/clean-stale-targets.sh" "$BIN"
-[ -f "$REPOS" ] || printf '# one git repo path per line\n' > "$REPOS"
-echo "TIME=$TIME" > "$CFG"
-sed -e "s#__LABEL__#$LABEL#" -e "s#__BIN__#$BIN#" -e "s#__LOG__#$LOG#" \
-    -e "s#__HOUR__#$HOUR#" -e "s#__MINUTE__#$MINUTE#" "$SRC/thanos.plist.template" > "$PLIST"
-plutil -lint "$PLIST" >/dev/null
+# Re-point an already enabled job at the freshly installed scripts.
+if launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then "$BIN" enable >/dev/null; fi
 
-loaded() { launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; }
-if [ "${1:-}" = "--keep-state" ] && ! loaded; then
-  echo "schedule set to daily $TIME $(date +%Z); job is disabled (just enable)"
-  exit 0
-fi
-launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-launchctl bootstrap "$DOMAIN" "$PLIST"
-echo "enabled: daily $TIME $(date +%Z), repos in $REPOS, log $LOG"
+echo "installed thanos $(cat "$SHARE/VERSION") → $BIN"
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "add ~/.local/bin to your PATH" ;; esac
+echo "next: thanos add <repo> && thanos setup"

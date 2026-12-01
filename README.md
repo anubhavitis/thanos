@@ -7,27 +7,30 @@ Every git worktree of a Rust repo gets its own Cargo `target/`, often 10–100 G
 ## Requirements
 
 - macOS
-- [`just`](https://github.com/casey/just) (`brew install just`)
 - `git`
+- `~/.local/bin` on your `PATH`
 
 ## Quick start
 
 ```sh
 git clone https://github.com/anubhavitis/thanos && cd thanos
-just add ~/code/my-rust-repo     # repeat for each repo
-just setup                       # install + permissions walkthrough
-just status                      # should be all ✓
-just check                       # is cleanup required?
+./install.sh                     # installs the `thanos` command
+thanos add ~/code/my-rust-repo   # repeat for each repo
+thanos setup                     # enable daily job + permissions walkthrough
+thanos status                    # should be all ✓
+thanos check                     # is cleanup required?
 ```
+
+To update: `git pull && ./install.sh`.
 
 ## What it does
 
-Every day at the configured time (default 10:00 local) (or when the Mac wakes, if it was asleep), for each repo in `~/.config/thanos/repos`:
+Every day at the configured time (default 10:00 local; if the Mac was asleep, on wake), for each watched repo:
 
 1. `git worktree prune`
 2. For each worktree, delete `target/` if nothing in it changed in the last 3 days
 3. Log what was deleted and free disk before → after
-4. If anything was deleted, show a macOS notification: "Freed N GB — Deleted X stale target/ dirs"
+4. If anything was deleted, show a macOS notification: "Freed N GB · Snapped X stale target/ dirs"
 
 Only paths ending in `/target` inside a worktree are ever removed. Source files and branches are never touched.
 
@@ -35,32 +38,31 @@ Only paths ending in `/target` inside a worktree are ever removed. Source files 
 
 | Command | Does |
 |---|---|
-| `just setup` | Install, open Full Disk Access settings if needed, then `just status` |
-| `just status` | ✓/✗: job installed and active, schedule, last exit, repos, permissions live |
-| `just check` | Is cleanup required? Dry run listing stale/active `target/` dirs and GB reclaimable |
-| `just permissions` | List required permissions and current status |
-| `just add <path>` / `just repos` | Add a repo / list watched repos |
-| `just sizes` | `target/` sizes across all watched worktrees |
-| `just enable` / `just disable` | Turn the daily job on / off (files and config kept) |
-| `just schedule HH:MM` | Set the daily run time (24h, local) |
-| `just run` | Trigger the scheduled job now |
-| `just run-local` | Run the cleanup in your terminal |
-| `just log` | Last 50 log lines |
-| `just install` / `just uninstall` | Install and enable / remove the job |
+| `thanos setup` | Enable the daily job, open Full Disk Access settings if needed, then `thanos status` |
+| `thanos status` | ✓/✗: job enabled, schedule, last exit, repos, permissions live |
+| `thanos check` | Is cleanup required? Dry run listing stale/active `target/` dirs and GB reclaimable |
+| `thanos snap` | Clean up now, in this terminal |
+| `thanos enable` / `thanos disable` | Turn the daily job on / off (config kept) |
+| `thanos schedule HH:MM` | Set the daily run time (24h, local) |
+| `thanos add <path>` / `thanos repos` | Watch a repo / list watched repos |
+| `thanos log [n]` | Last n log lines (default 50) |
+| `thanos permissions` | List required permissions and their status |
+| `thanos uninstall` | Disable and remove thanos (keeps config and log) |
 
 ## Configuration
 
 | Setting | Default | How |
 |---|---|---|
-| Schedule | 10:00 local | `just schedule 09:30` (saved in `~/.config/thanos/config`) |
-| Staleness | 3 days | `THANOS_DAYS=7 just run-local` (scheduled job uses 3) |
-| Repos | none | `~/.config/thanos/repos`, one path per line |
+| Schedule | 10:00 local | `thanos schedule 09:30` |
+| Staleness | 3 days | `THANOS_DAYS=7 thanos snap` (scheduled job uses 3) |
+| Repos | none | `thanos add <path>` |
 
 ## Files
 
 | Path | What |
 |---|---|
-| `~/.local/bin/thanos` | Installed script |
+| `~/.local/bin/thanos` | The command |
+| `~/.local/share/thanos/` | Scripts the command and the daily job run |
 | `~/Library/LaunchAgents/local.thanos.clean-stale-targets.plist` | launchd job |
 | `~/.config/thanos/repos` | Watched repos |
 | `~/.config/thanos/config` | Run time (`TIME=HH:MM`) |
@@ -72,7 +74,7 @@ launchd jobs can't read `~/Documents`, `~/Desktop`, `~/Downloads` or iCloud fold
 
 System Settings → Privacy & Security → Full Disk Access → **+** → ⌘⇧G → `/bin/bash`
 
-`just setup` opens that pane for you. `just status` verifies access by running a short launchd job under the same rules as the real one.
+`thanos setup` opens that pane for you. `thanos status` verifies access by running a short launchd job under the same rules as the real one.
 
 Note: this grants Full Disk Access to every bash script launchd runs, not just thanos.
 
