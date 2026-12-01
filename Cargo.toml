@@ -1,0 +1,26 @@
+[package]
+name = "thanos"
+version = "0.1.0"
+edition = "2021"
+description = "Deletes node_modules and Rust target/ in git checkouts idle for days (macOS, launchd)"
+repository = "https://github.com/anubhavitis/thanos"
+publish = false
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4.6", features = ["derive"] }
+indicatif = "0.18"
+libc = "0.2"
+owo-colors = "4.4"
+rayon = "1"
+sha1_smol = "1"
+walkdir = "2"
+
+[dev-dependencies]
+filetime = "0.2"
+tempfile = "3"
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1

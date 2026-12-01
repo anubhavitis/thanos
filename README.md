@@ -6,15 +6,21 @@ Dependency and build folders pile up fast: every git worktree gets its own `node
 
 ## Requirements
 
-- macOS
-- `git`
-- `~/.local/bin` on your `PATH`
+- macOS on Apple Silicon
+- `git` (`/usr/bin/git`, from the Xcode Command Line Tools)
+- Homebrew
+
+## Install
+
+```sh
+brew install anubhavitis/thanos/thanos
+```
+
+Upgrade with `brew upgrade thanos`. Jobs keep working across upgrades: they run Homebrew's stable `bin/thanos` link.
 
 ## Quick start
 
 ```sh
-git clone https://github.com/anubhavitis/thanos && cd thanos
-./install.sh                                  # installs the `thanos` command
 cd ~/code/my-app && thanos add repo at 10:00  # this repo and all its worktrees
 thanos add dir ~/code at 22:30                # every git checkout under a folder
 thanos setup                                  # enable jobs + permissions walkthrough
@@ -22,7 +28,9 @@ thanos status                                 # should be all ✓
 thanos check                                  # is cleanup required here?
 ```
 
-You must watch at least one repo or folder; nothing runs otherwise. To update thanos: `git pull && ./install.sh`.
+You must watch at least one repo or folder; nothing runs otherwise.
+
+Coming from the old bash version (`./install.sh`)? `brew install`, then `thanos setup`: it keeps `~/.config/thanos/watch`, repoints every job at the new binary and removes `~/.local/share/thanos` and `~/.local/bin/thanos`.
 
 ## What it does
 
@@ -60,23 +68,24 @@ Never touched: non-git folders, source files, branches, `target/` folders that a
 | `thanos enable` / `thanos disable` | Turn all jobs on / off (config kept) |
 | `thanos log [n]` | Last n log lines (default 50) |
 | `thanos permissions` | Required permissions and their status |
-| `thanos uninstall` | Remove thanos and its jobs (keeps config and log) |
+| `thanos uninstall` | Remove all jobs (keeps config and log), then `brew uninstall thanos` |
 
 `[path]` defaults to the current directory. Idle threshold: 3 days. Override for a manual run with `THANOS_DAYS=7 thanos snap`.
+
+In a terminal, slow commands show a gem spinner and `snap` crumbles deleted paths to dust. Output is plain when it isn't a terminal (jobs, pipes, the log) or when `NO_COLOR` is set.
 
 ## Files
 
 | Path | What |
 |---|---|
-| `~/.local/bin/thanos` | The command |
-| `~/.local/share/thanos/` | Scripts the command and the jobs run |
+| `$(brew --prefix)/bin/thanos` | The command (a single binary) |
 | `~/Library/LaunchAgents/local.thanos.<id>.plist` | One launchd job per watched path |
 | `~/.config/thanos/watch` | Watched paths: `kind<TAB>path<TAB>HH:MM` |
 | `~/Library/Logs/thanos.log` | Log |
 
 ## macOS privacy
 
-launchd jobs can't read `~/Documents`, `~/Desktop`, `~/Downloads` or iCloud folders unless the program running them has Full Disk Access. If anything you watch lives there, grant it to `/bin/bash`:
+launchd jobs can't read `~/Documents`, `~/Desktop`, `~/Downloads` or iCloud folders unless the program running them has Full Disk Access. Each job runs `thanos` through `/bin/bash`, so a grant to `/bin/bash` survives `brew upgrade`. If anything you watch lives there, grant it:
 
 System Settings → Privacy & Security → Full Disk Access → **+** → ⌘⇧G → `/bin/bash`
 
@@ -85,3 +94,13 @@ System Settings → Privacy & Security → Full Disk Access → **+** → ⌘⇧
 Note: this grants Full Disk Access to every bash script launchd runs, not just thanos.
 
 Notifications are sent with `osascript` and appear under **Script Editor**. If you don't see them, enable Script Editor in System Settings → Notifications.
+
+## Development
+
+```sh
+cargo test
+cargo clippy --all-targets -- -D warnings
+THANOS_CFG_DIR=/tmp/thanos-cfg cargo run -- check   # never test against your real config
+```
+
+Releasing: bump `version` in `Cargo.toml`, push a `vX.Y.Z` tag. CI builds the Apple Silicon binary, attaches it to a GitHub release and, if the `HOMEBREW_TAP_TOKEN` secret is set, updates `Formula/thanos.rb` in `anubhavitis/homebrew-thanos` from `packaging/thanos.rb`.

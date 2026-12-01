@@ -1,0 +1,47 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-14
+    env:
+      TARGET: aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check tag matches Cargo.toml
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME != Cargo.toml v$v"; exit 1; }
+      - run: cargo test
+      - run: cargo build --release --target "$TARGET"
+      - name: Package
+        id: pkg
+        run: |
+          name="thanos-$GITHUB_REF_NAME-$TARGET.tar.gz"
+          tar -czf "$name" -C "target/$TARGET/release" thanos
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "sha=$(shasum -a 256 "$name" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "${{ steps.pkg.outputs.name }}" --generate-notes
+      - name: Update Homebrew tap
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          [ -n "$TAP_TOKEN" ] || { echo "HOMEBREW_TAP_TOKEN not set; skipping tap update"; exit 0; }
+          git clone "https://x-access-token:$TAP_TOKEN@github.com/anubhavitis/homebrew-thanos.git" tap
+          mkdir -p tap/Formula
+          sed -e "s/@VERSION@/${GITHUB_REF_NAME#v}/g" -e "s/@SHA256@/${{ steps.pkg.outputs.sha }}/g" \
+            packaging/thanos.rb > tap/Formula/thanos.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/thanos.rb
+          git commit -m "thanos $GITHUB_REF_NAME"
+          git push
