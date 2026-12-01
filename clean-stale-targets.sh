@@ -48,4 +48,8 @@ if [ "$DRY" -eq 1 ]; then
 else
   after=$(df -g / | awk 'NR==2{print $4}')
   echo "deleted $stale dirs ($((stale_kb/1048576)) GB); free: ${before}G -> ${after}G"
+  if [ "$stale" -gt 0 ]; then
+    /usr/bin/osascript -e "display notification \"Deleted $stale stale target/ dirs. Free disk: ${before} GB → ${after} GB\" with title \"janitor\" subtitle \"Freed $((stale_kb/1048576)) GB\"" \
+      || echo "notification failed"
+  fi
 fi

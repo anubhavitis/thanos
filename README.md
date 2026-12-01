@@ -25,6 +25,7 @@ Every day at the configured time (default 10:00 local) (or when the Mac wakes, i
 1. `git worktree prune`
 2. For each worktree, delete `target/` if nothing in it changed in the last 3 days
 3. Log what was deleted and free disk before → after
+4. If anything was deleted, show a macOS notification: "Freed N GB — Deleted X stale target/ dirs"
 
 Only paths ending in `/target` inside a worktree are ever removed. Source files and branches are never touched.
 
@@ -72,3 +73,5 @@ System Settings → Privacy & Security → Full Disk Access → **+** → ⌘⇧
 `just setup` opens that pane for you. `just status` verifies access by running a short launchd job under the same rules as the real one.
 
 Note: this grants Full Disk Access to every bash script launchd runs, not just janitor.
+
+Notifications are sent with `osascript` and appear under **Script Editor**. If you don't see them, enable Script Editor in System Settings → Notifications.
