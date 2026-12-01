@@ -5,14 +5,15 @@ Daily macOS launchd job that deletes Cargo `target/` dirs in git worktrees that 
 ## Install
 
 ```sh
-./install.sh                        # daily at 10:00 local time
+just setup                          # daily at 10:00 local time
 echo ~/code/my-repo >> ~/.config/janitor/repos
 ```
 
 - `HOUR` / `MINUTE` env vars override the schedule at install time.
 - `JANITOR_DAYS` (default 3): staleness threshold.
 - Log: `~/Library/Logs/janitor.log`
-- `just` lists commands: install, uninstall, run, run-local, status, log, repos, add <path>, sizes.
+- `just setup` installs and walks through permissions; `just check` verifies everything; `just permissions` lists what is needed.
+- `just` lists all commands.
 
 ## macOS privacy
 

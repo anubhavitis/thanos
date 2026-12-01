@@ -6,9 +6,24 @@ log := env_var("HOME") / "Library/Logs/janitor.log"
 default:
     @just --list
 
-# Install script + launchd job (HOUR=10 MINUTE=0 by default)
+# Install, open Full Disk Access settings if needed, then verify
+setup:
+    ./install.sh
+    @[ -s "{{conf}}" ] && grep -qv '^\s*#' "{{conf}}" || echo "No repos yet: run 'just add <path>' then 'just check'"
+    @./doctor.sh fda-ok || { echo "Opening Full Disk Access: click +, press ⌘⇧G, enter /bin/bash, enable it, then run 'just check'"; open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"; }
+    @./doctor.sh check || true
+
+# Install script + launchd job only (HOUR=10 MINUTE=0 by default)
 install:
     ./install.sh
+
+# Verify install, schedule, repos and permissions
+check:
+    @./doctor.sh check
+
+# List permissions janitor needs and their status
+permissions:
+    @./doctor.sh permissions
 
 # Unload launchd job and remove installed files
 uninstall:
