@@ -1,16 +1,16 @@
 #!/bin/bash
 # Installs the script outside ~/Documents (macOS blocks launchd from there) and renders the launchd job.
-# Time comes from $TIME, else ~/.config/janitor/config, else 10:00.
+# Time comes from $TIME, else ~/.config/thanos/config, else 10:00.
 # Usage: install.sh               install and enable the job
 #        install.sh --keep-state  install; reload the job only if it is already enabled
 set -euo pipefail
-LABEL=local.janitor.clean-stale-targets
+LABEL=local.thanos.clean-stale-targets
 SRC="$(cd "$(dirname "$0")" && pwd)"
-BIN="$HOME/.local/bin/janitor-clean-targets"
+BIN="$HOME/.local/bin/thanos"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-LOG="$HOME/Library/Logs/janitor.log"
-REPOS="$HOME/.config/janitor/repos"
-CFG="$HOME/.config/janitor/config"
+LOG="$HOME/Library/Logs/thanos.log"
+REPOS="$HOME/.config/thanos/repos"
+CFG="$HOME/.config/thanos/config"
 DOMAIN="gui/$(id -u)"
 
 saved_time() { [ -f "$CFG" ] && sed -n 's/^TIME=//p' "$CFG" | tail -1 || true; }
@@ -27,7 +27,7 @@ install -m 755 "$SRC/clean-stale-targets.sh" "$BIN"
 [ -f "$REPOS" ] || printf '# one git repo path per line\n' > "$REPOS"
 echo "TIME=$TIME" > "$CFG"
 sed -e "s#__LABEL__#$LABEL#" -e "s#__BIN__#$BIN#" -e "s#__LOG__#$LOG#" \
-    -e "s#__HOUR__#$HOUR#" -e "s#__MINUTE__#$MINUTE#" "$SRC/janitor.plist.template" > "$PLIST"
+    -e "s#__HOUR__#$HOUR#" -e "s#__MINUTE__#$MINUTE#" "$SRC/thanos.plist.template" > "$PLIST"
 plutil -lint "$PLIST" >/dev/null
 
 loaded() { launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; }

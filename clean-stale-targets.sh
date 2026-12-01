@@ -1,10 +1,10 @@
 #!/bin/bash
-# Deletes Cargo target/ dirs in git worktrees not built in $JANITOR_DAYS days.
+# Deletes Cargo target/ dirs in git worktrees not built in $THANOS_DAYS days.
 # --dry-run: list what would be deleted, change nothing.
 set -u
 cd "$HOME" || exit 1
-CONF="${JANITOR_REPOS:-$HOME/.config/janitor/repos}"
-DAYS="${JANITOR_DAYS:-3}"
+CONF="${THANOS_REPOS:-$HOME/.config/thanos/repos}"
+DAYS="${THANOS_DAYS:-3}"
 DRY=0; [ "${1:-}" = "--dry-run" ] && DRY=1
 
 [ -f "$CONF" ] || { echo "no repo list at $CONF"; exit 1; }
@@ -49,7 +49,7 @@ else
   after=$(df -g / | awk 'NR==2{print $4}')
   echo "deleted $stale dirs ($((stale_kb/1048576)) GB); free: ${before}G -> ${after}G"
   if [ "$stale" -gt 0 ]; then
-    /usr/bin/osascript -e "display notification \"Deleted $stale stale target/ dirs. Free disk: ${before} GB → ${after} GB\" with title \"janitor\" subtitle \"Freed $((stale_kb/1048576)) GB\"" \
+    /usr/bin/osascript -e "display notification \"Snapped $stale stale target/ dirs. Free disk: ${before} GB → ${after} GB\" with title \"thanos\" subtitle \"Freed $((stale_kb/1048576)) GB\"" \
       || echo "notification failed"
   fi
 fi

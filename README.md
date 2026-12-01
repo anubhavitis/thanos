@@ -1,6 +1,8 @@
-# janitor
+# thanos
 
-Every git worktree of a Rust repo gets its own Cargo `target/`, often 10–100 GB each. janitor is a daily macOS launchd job that deletes `target/` in worktrees that haven't been built recently. Worktrees you are actively using keep their build cache.
+*"Perfectly balanced, as all disks should be."*
+
+Every git worktree of a Rust repo gets its own Cargo `target/`, often 10–100 GB each. thanos is a daily macOS launchd job that deletes `target/` in worktrees that haven't been built recently. Worktrees you are actively using keep their build cache.
 
 ## Requirements
 
@@ -11,7 +13,7 @@ Every git worktree of a Rust repo gets its own Cargo `target/`, often 10–100 G
 ## Quick start
 
 ```sh
-git clone https://github.com/anubhavitis/janitor && cd janitor
+git clone https://github.com/anubhavitis/thanos && cd thanos
 just add ~/code/my-rust-repo     # repeat for each repo
 just setup                       # install + permissions walkthrough
 just status                      # should be all ✓
@@ -20,7 +22,7 @@ just check                       # is cleanup required?
 
 ## What it does
 
-Every day at the configured time (default 10:00 local) (or when the Mac wakes, if it was asleep), for each repo in `~/.config/janitor/repos`:
+Every day at the configured time (default 10:00 local) (or when the Mac wakes, if it was asleep), for each repo in `~/.config/thanos/repos`:
 
 1. `git worktree prune`
 2. For each worktree, delete `target/` if nothing in it changed in the last 3 days
@@ -50,19 +52,19 @@ Only paths ending in `/target` inside a worktree are ever removed. Source files 
 
 | Setting | Default | How |
 |---|---|---|
-| Schedule | 10:00 local | `just schedule 09:30` (saved in `~/.config/janitor/config`) |
-| Staleness | 3 days | `JANITOR_DAYS=7 just run-local` (scheduled job uses 3) |
-| Repos | none | `~/.config/janitor/repos`, one path per line |
+| Schedule | 10:00 local | `just schedule 09:30` (saved in `~/.config/thanos/config`) |
+| Staleness | 3 days | `THANOS_DAYS=7 just run-local` (scheduled job uses 3) |
+| Repos | none | `~/.config/thanos/repos`, one path per line |
 
 ## Files
 
 | Path | What |
 |---|---|
-| `~/.local/bin/janitor-clean-targets` | Installed script |
-| `~/Library/LaunchAgents/local.janitor.clean-stale-targets.plist` | launchd job |
-| `~/.config/janitor/repos` | Watched repos |
-| `~/.config/janitor/config` | Run time (`TIME=HH:MM`) |
-| `~/Library/Logs/janitor.log` | Log |
+| `~/.local/bin/thanos` | Installed script |
+| `~/Library/LaunchAgents/local.thanos.clean-stale-targets.plist` | launchd job |
+| `~/.config/thanos/repos` | Watched repos |
+| `~/.config/thanos/config` | Run time (`TIME=HH:MM`) |
+| `~/Library/Logs/thanos.log` | Log |
 
 ## macOS privacy
 
@@ -72,6 +74,6 @@ System Settings → Privacy & Security → Full Disk Access → **+** → ⌘⇧
 
 `just setup` opens that pane for you. `just status` verifies access by running a short launchd job under the same rules as the real one.
 
-Note: this grants Full Disk Access to every bash script launchd runs, not just janitor.
+Note: this grants Full Disk Access to every bash script launchd runs, not just thanos.
 
 Notifications are sent with `osascript` and appear under **Script Editor**. If you don't see them, enable Script Editor in System Settings → Notifications.

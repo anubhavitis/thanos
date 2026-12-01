@@ -1,11 +1,11 @@
 #!/bin/bash
 # Usage: doctor.sh status | permissions | fda-ok
 set -u
-LABEL=local.janitor.clean-stale-targets
-BIN="$HOME/.local/bin/janitor-clean-targets"
+LABEL=local.thanos.clean-stale-targets
+BIN="$HOME/.local/bin/thanos"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-CONF="$HOME/.config/janitor/repos"
-CFG="$HOME/.config/janitor/config"
+CONF="$HOME/.config/thanos/repos"
+CFG="$HOME/.config/thanos/config"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 FDA_PANE="x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 fails=0
@@ -92,14 +92,14 @@ status() {
 }
 
 permissions() {
-  echo "Permissions janitor needs:"
+  echo "Permissions thanos needs:"
   echo
   printf '  %-34s %s\n' "Full Disk Access: /bin/bash" "only if a repo/worktree is under ~/Documents, ~/Desktop, ~/Downloads or iCloud;"
   printf '  %-34s %s\n' "" "launchd jobs can't read those folders without it. Grant: just setup"
   printf '  %-34s %s\n' "Write ~/Library/LaunchAgents" "user-owned, no prompt; holds the job plist"
   printf '  %-34s %s\n' "Write ~/.local/bin" "user-owned, no prompt; holds the installed script"
-  printf '  %-34s %s\n' "Write ~/.config/janitor" "user-owned, no prompt; repo list"
-  printf '  %-34s %s\n' "Write ~/Library/Logs/janitor.log" "user-owned, no prompt; job log"
+  printf '  %-34s %s\n' "Write ~/.config/thanos" "user-owned, no prompt; repo list"
+  printf '  %-34s %s\n' "Write ~/Library/Logs/thanos.log" "user-owned, no prompt; job log"
   printf '  %-34s %s\n' "Delete <worktree>/target" "your own files; no prompt"
   echo
   echo "Status:"

@@ -1,7 +1,7 @@
-label := "local.janitor.clean-stale-targets"
+label := "local.thanos.clean-stale-targets"
 plist := env_var("HOME") / "Library/LaunchAgents" / label + ".plist"
-conf := env_var("HOME") / ".config/janitor/repos"
-log := env_var("HOME") / "Library/Logs/janitor.log"
+conf := env_var("HOME") / ".config/thanos/repos"
+log := env_var("HOME") / "Library/Logs/thanos.log"
 
 default:
     @just --list
@@ -37,14 +37,14 @@ check:
 status:
     @./doctor.sh status
 
-# List permissions janitor needs and their status
+# List permissions thanos needs and their status
 permissions:
     @./doctor.sh permissions
 
 # Disable the job and remove installed files
 uninstall:
     -launchctl bootout gui/$(id -u)/{{label}}
-    rm -f "{{plist}}" "$HOME/.local/bin/janitor-clean-targets"
+    rm -f "{{plist}}" "$HOME/.local/bin/thanos"
 
 # Trigger the launchd job now
 run:
