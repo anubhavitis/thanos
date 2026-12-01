@@ -10,7 +10,6 @@ PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOG="$HOME/Library/Logs/thanos.log"
 DOMAIN="gui/$(id -u)"
 FDA_PANE="x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
-NOTIFY_PANE="x-apple.systempreferences:com.apple.Notifications-Settings.extension"
 DEFAULT_TIME=10:00
 
 usage() {
@@ -92,13 +91,6 @@ cmd_setup() {
   if ! "$SHARE/doctor.sh" fda-ok; then
     echo "Opening Full Disk Access: click +, press ⌘⇧G, enter /bin/bash, enable it, then run 'thanos status'"
     open "$FDA_PANE"
-  fi
-  local rc=0; "$SHARE/doctor.sh" notify-ok || rc=$?
-  if [ "$rc" -eq 1 ]; then
-    echo "Opening Notifications: find terminal-notifier, turn on Allow Notifications"
-    open "$NOTIFY_PANE"
-  elif [ "$rc" -eq 2 ]; then
-    echo "Optional: brew install terminal-notifier  (logo in notifications)"
   fi
   echo
   "$SHARE/doctor.sh" status || true

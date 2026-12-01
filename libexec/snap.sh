@@ -12,18 +12,7 @@ DRY=0; [ "${1:-}" = "--dry-run" ] && DRY=1
 before=$(df -g / | awk 'NR==2{print $4}')
 stale=0; stale_kb=0; active=0; active_kb=0
 
-# launchd's PATH lacks Homebrew, so look in both prefixes.
-notifier() { for p in /opt/homebrew/bin/terminal-notifier /usr/local/bin/terminal-notifier; do [ -x "$p" ] && { echo "$p"; return; }; done; }
-
-# Logo notification via terminal-notifier; plain osascript notification otherwise.
-notify() {
-  local tn; tn=$(notifier)
-  if [ -n "$tn" ]; then
-    "$tn" -title thanos -subtitle "$1" -message "$2" -group thanos \
-      -contentImage "$(dirname "$0")/logo.png" >/dev/null && return
-  fi
-  /usr/bin/osascript -e "display notification \"$2\" with title \"thanos\" subtitle \"$1\"" || echo "notification failed"
-}
+notify() { /usr/bin/osascript -e "display notification \"$2\" with title \"thanos\" subtitle \"$1\"" || echo "notification failed"; }
 
 worktrees() {
   grep -v '^\s*#' "$CONF" | while IFS= read -r repo; do

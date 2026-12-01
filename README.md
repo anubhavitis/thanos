@@ -1,5 +1,3 @@
-<img src="assets/logo.svg" width="96" alt="thanos logo">
-
 # thanos
 
 *"Perfectly balanced, as all disks should be."*
@@ -11,7 +9,6 @@ Every git worktree of a Rust repo gets its own Cargo `target/`, often 10–100 G
 - macOS
 - `git`
 - `~/.local/bin` on your `PATH`
-- Optional: `brew install terminal-notifier` to show the logo in notifications
 
 ## Quick start
 
@@ -33,7 +30,7 @@ Every day at the configured time (default 10:00 local; if the Mac was asleep, on
 1. `git worktree prune`
 2. For each worktree, delete `target/` if nothing in it changed in the last 3 days
 3. Log what was deleted and free disk before → after
-4. If anything was deleted, show a macOS notification with the logo: "Freed N GB · Snapped X stale target/ dirs"
+4. If anything was deleted, show a macOS notification: "Freed N GB · Snapped X stale target/ dirs"
 
 Only paths ending in `/target` inside a worktree are ever removed. Source files and branches are never touched.
 
@@ -41,8 +38,8 @@ Only paths ending in `/target` inside a worktree are ever removed. Source files 
 
 | Command | Does |
 |---|---|
-| `thanos setup` | Enable the daily job, open Full Disk Access and Notifications settings if needed, then `thanos status` |
-| `thanos status` | ✓/✗: job enabled, schedule, last exit, repos, notifications and Full Disk Access live |
+| `thanos setup` | Enable the daily job, open Full Disk Access settings if needed, then `thanos status` |
+| `thanos status` | ✓/✗: job enabled, schedule, last exit, repos, Full Disk Access live |
 | `thanos check` | Is cleanup required? Dry run listing stale/active `target/` dirs and GB reclaimable |
 | `thanos snap` | Clean up now, in this terminal |
 | `thanos enable` / `thanos disable` | Turn the daily job on / off (config kept) |
@@ -81,4 +78,4 @@ System Settings → Privacy & Security → Full Disk Access → **+** → ⌘⇧
 
 Note: this grants Full Disk Access to every bash script launchd runs, not just thanos.
 
-Notifications go through `terminal-notifier` with the logo attached as an image. macOS doesn't let a command-line tool change the notification's app icon, so the logo appears inside the notification. Without `terminal-notifier`, thanos falls back to `osascript`: no logo, and the notification appears under **Script Editor**. Allow whichever one you use in System Settings → Notifications.
+Notifications are sent with `osascript` and appear under **Script Editor**. If you don't see them, enable Script Editor in System Settings → Notifications.
