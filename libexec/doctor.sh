@@ -55,6 +55,23 @@ fda_check() {
   fi
 }
 
+notifier() { for p in /opt/homebrew/bin/terminal-notifier /usr/local/bin/terminal-notifier; do [ -x "$p" ] && { echo "$p"; return; }; done; }
+
+# Posts a probe notification and removes it at once; the exit code shows whether notifications are allowed.
+notify_ok() {
+  local tn; tn=$(notifier); [ -n "$tn" ] || return 2
+  (cd "$HOME" && "$tn" -title thanos -message "notification check" -group thanos-probe >/dev/null 2>&1) || return 1
+  (cd "$HOME" && "$tn" -remove thanos-probe >/dev/null 2>&1) || true
+}
+
+notify_check() {
+  notify_ok; case $? in
+    0) ok "notifications allowed: terminal-notifier (with logo)" ;;
+    1) bad "notifications blocked for terminal-notifier" "System Settings → Notifications → terminal-notifier → Allow Notifications  (thanos setup opens it)" ;;
+    2) bad "terminal-notifier missing: plain osascript notifications, no logo" "brew install terminal-notifier" ;;
+  esac
+}
+
 status() {
   echo "Install"
   command -v thanos >/dev/null && ok "thanos on PATH: $(command -v thanos) (version $(cat "$SHARE/VERSION" 2>/dev/null || echo unknown))" \
@@ -82,6 +99,9 @@ status() {
     done
   else bad "no repos in $CONF" "thanos add <path>"; fi
 
+  echo "Notifications"
+  notify_check
+
   echo "Permissions"
   fda_check
 
@@ -98,9 +118,11 @@ permissions() {
   printf '  %-36s %s\n' "Write ~/.local/bin, ~/.local/share" "user-owned, no prompt; thanos command and scripts"
   printf '  %-36s %s\n' "Write ~/.config/thanos" "user-owned, no prompt; repo list and run time"
   printf '  %-36s %s\n' "Write ~/Library/Logs/thanos.log" "user-owned, no prompt; job log"
+  printf '  %-36s %s\n' "Notifications: terminal-notifier" "System Settings → Notifications → terminal-notifier. Grant: thanos setup"
   printf '  %-36s %s\n' "Delete <worktree>/target" "your own files; no prompt"
   echo
   echo "Status:"
+  notify_check
   fda_check
 }
 
@@ -108,5 +130,6 @@ case "${1:-status}" in
   status) status ;;
   permissions) permissions ;;
   fda-ok) [ -z "$(probe)" ] ;;
-  *) echo "usage: $0 status|permissions|fda-ok"; exit 2 ;;
+  notify-ok) notify_ok ;;
+  *) echo "usage: $0 status|permissions|fda-ok|notify-ok"; exit 2 ;;
 esac
