@@ -1,4 +1,4 @@
-# Shared by thanos, snap.sh and doctor.sh.
+# Shared by thanos, thanos-snap and doctor.sh.
 CFG_DIR="${THANOS_CFG_DIR:-$HOME/.config/thanos}"
 WATCH_FILE="$CFG_DIR/watch"        # kind<TAB>path<TAB>HH:MM, kind = repo | dir
 DISABLED_FLAG="$CFG_DIR/disabled"

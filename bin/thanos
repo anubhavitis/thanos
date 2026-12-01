@@ -46,7 +46,7 @@ write_plist() {
 <dict>
   <key>Label</key><string>$(label_for "$path")</string>
   <key>ProgramArguments</key><array>
-    <string>$(xml "$SHARE/snap.sh")</string><string>--only</string><string>$(xml "$path")</string>
+    <string>$(xml "$SHARE/thanos-snap")</string><string>--only</string><string>$(xml "$path")</string>
   </array>
   <key>StartCalendarInterval</key><dict><key>Hour</key><integer>$HOUR</integer><key>Minute</key><integer>$MINUTE</integer></dict>
   <key>StandardOutPath</key><string>$(xml "$LOG")</string>
@@ -121,18 +121,18 @@ cmd_disable() {
 
 # Dry run of a path (repo if inside git, else folder), or of everything watched with --all.
 cmd_check() {
-  [ "${1:-}" = --all ] && exec "$SHARE/snap.sh" --dry-run
+  [ "${1:-}" = --all ] && exec "$SHARE/thanos-snap" --dry-run
   local arg="${1:-$PWD}" top dir
   if top=$(cd "$arg" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null); then
-    exec "$SHARE/snap.sh" --dry-run --scan repo "$top"
+    exec "$SHARE/thanos-snap" --dry-run --scan repo "$top"
   fi
   dir=$(cd "$arg" 2>/dev/null && pwd -P) || die "not a folder: $arg"
-  exec "$SHARE/snap.sh" --dry-run --scan dir "$dir"
+  exec "$SHARE/thanos-snap" --dry-run --scan dir "$dir"
 }
 
 cmd_snap() {
-  if [ $# -eq 1 ]; then exec "$SHARE/snap.sh" --only "$(cd "$1" 2>/dev/null && pwd -P || echo "$1")"; fi
-  exec "$SHARE/snap.sh"
+  if [ $# -eq 1 ]; then exec "$SHARE/thanos-snap" --only "$(cd "$1" 2>/dev/null && pwd -P || echo "$1")"; fi
+  exec "$SHARE/thanos-snap"
 }
 
 cmd_setup() {
