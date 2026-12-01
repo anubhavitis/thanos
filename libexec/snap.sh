@@ -1,27 +1,29 @@
 #!/bin/bash
 # Deletes node_modules and Rust target/ dirs in git checkouts idle for $THANOS_DAYS days.
 # Idle = no git activity (index, HEAD, reflog) and no file changed in the checkout.
-# Usage: snap.sh [--dry-run] [--only <watched path>]
+# Usage: snap.sh [--dry-run] [--only <watched path> | --scan repo|dir <path>]
 set -u
 cd "$HOME" || exit 1
 . "$(dirname "$0")/lib.sh"
-DRY=0; ONLY=""
+DRY=0; ONLY=""; SCAN=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY=1 ;;
     --only) ONLY="${2:-}"; shift ;;
+    --scan) SCAN="${2:-}$TAB${3:-}$TAB-"; shift 2 ;;
     *) echo "unknown option: $1"; exit 2 ;;
   esac
   shift
 done
 
-ENTRIES=$(watch_entries)
-[ -n "$ENTRIES" ] || { echo "nothing to watch: thanos add repo|dir <path> [at HH:MM]"; exit 1; }
+ENTRIES=${SCAN:-$(watch_entries)}
+[ -n "$ENTRIES" ] || { echo "nothing to watch: thanos add repo|dir [path] [at HH:MM]"; exit 1; }
 if [ -n "$ONLY" ]; then
   ENTRIES=$(awk -F'\t' -v p="$ONLY" '$2==p' <<< "$ENTRIES")
   [ -n "$ENTRIES" ] || { echo "not watched: $ONLY"; exit 1; }
 fi
 
+[ -n "$SCAN" ] && [ "$DRY" -eq 1 ] && echo "Checking ${SCAN%$TAB-}" | tr '\t' ' ' && echo
 [ "$DRY" -eq 1 ] || echo "=== $(date '+%F %T %Z')${ONLY:+ $ONLY} ==="
 before=$(df -g / | awk 'NR==2{print $4}')
 stale=0; stale_kb=0; active=0; active_kb=0; rust_kb=0; node_kb=0
@@ -86,7 +88,7 @@ if [ "$DRY" -eq 1 ]; then
   echo
   echo "Stale  (idle >${DAYS}d): $stale dirs, $(size $stale_kb) reclaimable ($breakdown)"
   echo "Active (<${DAYS}d):      $active dirs, $(size $active_kb) kept"
-  [ "$stale" -eq 0 ] && echo "No cleanup required." || echo "Cleanup required: thanos snap"
+  [ "$stale" -eq 0 ] && echo "No cleanup required." || echo "Cleanup required."
 else
   after=$(df -g / | awk 'NR==2{print $4}')
   echo "deleted $stale dirs ($(size $stale_kb): $breakdown); free: ${before}G -> ${after}G"

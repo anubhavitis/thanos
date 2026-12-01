@@ -36,7 +36,7 @@ P
 }
 
 fda_check() {
-  watching_anything || { bad "Full Disk Access: nothing watched to test" "thanos add repo|dir <path> [at HH:MM]"; return; }
+  watching_anything || { bad "Full Disk Access: nothing watched to test" "thanos add repo|dir [path] [at HH:MM]"; return; }
   local denied; denied=$(probe)
   if [ -z "$denied" ]; then ok "Full Disk Access (/bin/bash): background job can read all $(paths | wc -l | tr -d ' ') watched paths"
   elif [ "$denied" = "__timeout__" ]; then bad "Full Disk Access: probe job timed out"
@@ -70,7 +70,7 @@ status() {
   echo "Watching"
   local kind path time
   while IFS="$TAB" read -r kind path time; do entry_status "$kind" "$path" "$time"; done < <(watch_entries)
-  watching_anything || bad "nothing watched (required)" "thanos add repo|dir <path> [at HH:MM]"
+  watching_anything || bad "nothing watched (required)" "thanos add repo|dir [path] [at HH:MM]"
 
   echo "Permissions"
   fda_check

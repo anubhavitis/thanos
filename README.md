@@ -15,11 +15,11 @@ Dependency and build folders pile up fast: every git worktree gets its own `node
 ```sh
 git clone https://github.com/anubhavitis/thanos && cd thanos
 ./install.sh                                  # installs the `thanos` command
-thanos add repo ~/code/my-app at 10:00        # a repo and all its worktrees
+cd ~/code/my-app && thanos add repo at 10:00  # this repo and all its worktrees
 thanos add dir ~/code at 22:30                # every git checkout under a folder
 thanos setup                                  # enable jobs + permissions walkthrough
 thanos status                                 # should be all ✓
-thanos check                                  # is cleanup required?
+thanos check                                  # is cleanup required here?
 ```
 
 You must watch at least one repo or folder; nothing runs otherwise. To update thanos: `git pull && ./install.sh`.
@@ -48,20 +48,21 @@ Never touched: non-git folders, source files, branches, `target/` folders that a
 
 | Command | Does |
 |---|---|
-| `thanos add repo <path> [at HH:MM]` | Watch a repo and its worktrees, daily at HH:MM (default 10:00). Re-run to change the time. |
-| `thanos add dir <path> [at HH:MM]` | Watch every git checkout under a folder |
+| `thanos add repo [path] [at HH:MM]` | Watch a repo and its worktrees, daily at HH:MM (default 10:00). Re-run with `at` to change the time. |
+| `thanos add dir [path] [at HH:MM]` | Watch every git checkout under a folder |
 | `thanos remove <path>` | Stop watching |
 | `thanos list` | Watched repos/folders with time and state |
 | `thanos setup` | Enable all jobs, open Full Disk Access settings if needed, then `thanos status` |
 | `thanos status` | ✓/✗ per watched path (job enabled, time, last exit) and Full Disk Access |
-| `thanos check` | Is cleanup required? Dry run listing stale/active dirs and space reclaimable |
+| `thanos check [path]` | Is cleanup required? Dry run listing stale/active dirs and space reclaimable. Inside a git repo: the repo and its worktrees; otherwise: checkouts under the folder |
+| `thanos check --all` | Same, over everything watched |
 | `thanos snap [path]` | Clean up now in this terminal: everything, or one watched path |
 | `thanos enable` / `thanos disable` | Turn all jobs on / off (config kept) |
 | `thanos log [n]` | Last n log lines (default 50) |
 | `thanos permissions` | Required permissions and their status |
 | `thanos uninstall` | Remove thanos and its jobs (keeps config and log) |
 
-Idle threshold: 3 days. Override for a manual run with `THANOS_DAYS=7 thanos snap`.
+`[path]` defaults to the current directory. Idle threshold: 3 days. Override for a manual run with `THANOS_DAYS=7 thanos snap`.
 
 ## Files
 
