@@ -232,7 +232,6 @@ pub fn dir_size(path: &Path) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use filetime::{set_file_mtime, FileTime};
     use std::process::Command;
 
     fn git_init(dir: &Path) {
@@ -253,10 +252,11 @@ mod tests {
 
     /// Sets every file and dir under `root` to `days_ago`.
     fn age(root: &Path, days_ago: u64) {
-        let t =
-            FileTime::from_system_time(SystemTime::now() - Duration::from_secs(days_ago * 86_400));
+        let t = SystemTime::now() - Duration::from_secs(days_ago * 86_400);
         for e in WalkDir::new(root).into_iter().filter_map(Result::ok) {
-            let _ = set_file_mtime(e.path(), t);
+            if let Ok(f) = fs::File::open(e.path()) {
+                let _ = f.set_times(fs::FileTimes::new().set_modified(t));
+            }
         }
     }
 
