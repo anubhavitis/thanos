@@ -12,7 +12,7 @@ echo ~/code/my-repo >> ~/.config/janitor/repos
 - `HOUR` / `MINUTE` env vars override the schedule at install time.
 - `JANITOR_DAYS` (default 3): staleness threshold.
 - Log: `~/Library/Logs/janitor.log`
-- Run now: `launchctl kickstart gui/$(id -u)/local.janitor.clean-stale-targets`
+- `just` lists commands: install, uninstall, run, run-local, status, log, repos, add <path>, sizes.
 
 ## macOS privacy
 
