@@ -54,25 +54,33 @@ Never touched: non-git folders, source files, branches, `target/` folders that a
 
 ## Commands
 
-| Command | Does |
-|---|---|
-| `thanos add repo [path] [at HH:MM]` | Watch a repo and its worktrees, daily at HH:MM (default 10:00). Re-run with `at` to change the time. |
-| `thanos add dir [path] [at HH:MM]` | Watch every git checkout under a folder |
-| `thanos remove <path>` | Stop watching |
-| `thanos list` | Watched repos/folders with time and state |
-| `thanos setup` | Enable all jobs, open Full Disk Access settings if needed, then `thanos status` |
-| `thanos status` | ✓/✗ per watched path (job enabled, time, last exit) and Full Disk Access |
-| `thanos check [path]` | Is cleanup required? Dry run listing stale/active dirs and space reclaimable. Inside a git repo: the repo and its worktrees; otherwise: checkouts under the folder |
-| `thanos check --all` | Same, over everything watched |
-| `thanos snap [path]` | Clean up now in this terminal: everything, or one watched path |
-| `thanos enable` / `thanos disable` | Turn all jobs on / off (config kept) |
-| `thanos log [n]` | Last n log lines (default 50) |
-| `thanos permissions` | Required permissions and their status |
-| `thanos uninstall` | Remove all jobs (keeps config and log), then `brew uninstall thanos` |
+`thanos` with no arguments shows the same groups. `thanos <command> --help` gives details.
+
+| Group | Command | Does |
+|---|---|---|
+| Watch | `thanos add repo [path] [at HH:MM]` | Watch a repo and its worktrees, daily at HH:MM (default 10:00). Re-run with `at` to change the time. |
+| | `thanos add dir [path] [at HH:MM]` | Watch every git checkout under a folder |
+| | `thanos remove <path>` | Stop watching |
+| | `thanos list` | Watched repos/folders with time and state |
+| Clean | `thanos check [path]` | Dry run: stale/active dirs and space reclaimable, or "Nothing to clean." Inside a git repo: the repo and its worktrees; otherwise: checkouts under the folder |
+| | `thanos check --all` | Same, over everything watched |
+| | `thanos snap [path]` | Clean up now in this terminal: everything, or one watched path |
+| Jobs | `thanos setup` | Enable all jobs, open Full Disk Access settings if needed, then `thanos status` |
+| | `thanos status` | Install, Watching and Permissions sections: ✓/✗ per watched path (job enabled, time, last exit) and Full Disk Access, with a fix under each ✗ |
+| | `thanos enable` / `thanos disable` | Turn all jobs on / off (config kept) |
+| Info | `thanos log [n]` | Last n log lines (default 50) |
+| | `thanos permissions` | Required permissions and their status |
+| | `thanos uninstall` | Remove all jobs (keeps config and log), then `brew uninstall thanos` |
 
 `[path]` defaults to the current directory. Idle threshold: 3 days. Override for a manual run with `THANOS_DAYS=7 thanos snap`.
 
-In a terminal, slow commands show a gem spinner and `snap` crumbles deleted paths to dust. Output is plain when it isn't a terminal (jobs, pipes, the log) or when `NO_COLOR` is set.
+In a terminal:
+
+- slow commands show a gem spinner, and `snap` crumbles deleted paths to dust
+- paths under your home folder show as `~/…`
+- long lines wrap to the terminal width, indented under their text
+
+With `NO_COLOR` set, output is uncoloured but still uses `~/` paths and wrapping. When output isn't a terminal (jobs, pipes, the log), it's plain text with full paths and no wrapping.
 
 ## Files
 
@@ -87,7 +95,9 @@ In a terminal, slow commands show a gem spinner and `snap` crumbles deleted path
 
 launchd jobs can't read `~/Documents`, `~/Desktop`, `~/Downloads` or iCloud folders unless the program running them has Full Disk Access. Each job runs `thanos` through `/bin/bash`, so a grant to `/bin/bash` survives `brew upgrade`. If anything you watch lives there, grant it:
 
-System Settings → Privacy & Security → Full Disk Access → **+** → ⌘⇧G → `/bin/bash`
+1. Open System Settings → Privacy & Security → Full Disk Access
+2. Click **+**, press ⌘⇧G, type `/bin/bash`, press Enter, then Open
+3. Turn `/bin/bash` on, then run `thanos status`
 
 `thanos setup` opens that pane for you. `thanos status` verifies access by running a short launchd job under the same rules as the real ones.
 
