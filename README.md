@@ -4,12 +4,6 @@
 
 Dependency and build folders pile up fast: every git worktree gets its own `node_modules` and Cargo `target/`, often gigabytes each. thanos is a macOS launchd tool that deletes them in git checkouts you haven't touched for a few days. Checkouts you're actively working in keep everything.
 
-## Requirements
-
-- macOS on Apple Silicon
-- `git` (`/usr/bin/git`, from the Xcode Command Line Tools)
-- Homebrew
-
 ## Install
 
 Needs [Homebrew](https://brew.sh).
