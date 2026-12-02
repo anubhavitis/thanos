@@ -81,6 +81,7 @@ PAGE = """<!doctype html>
     <meta name="description" content="Every thanos command, how it decides what's idle, Full Disk Access, and files." />
     <link rel="canonical" href="https://thanos.anubhav.wtf/docs" />
     <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="icon" href="/icon32.png" type="image/png" sizes="32x32" />
     <style>
       :root {
