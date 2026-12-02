@@ -77,7 +77,7 @@ const GROUPS: &[(&str, Stone, Rows)] = &[
         &[
             ("log [n]", "Last n log lines (default 50)"),
             ("permissions", "What thanos needs, and whether it has it"),
-            ("uninstall", "Remove all jobs (keeps config and log)"),
+            ("uninstall", "Remove all jobs, config, log, and the brew package"),
         ],
     ),
 ];
@@ -166,7 +166,7 @@ enum Cmd {
     },
     /// Required permissions and their status
     Permissions,
-    /// Remove all jobs (keeps config and log)
+    /// Remove all jobs, config, log, and the brew package
     Uninstall,
     /// Job entry point
     #[command(hide = true)]
@@ -446,13 +446,43 @@ fn uninstall(cfg: &Config) -> Result<()> {
     for e in &entries {
         launchd::remove(&e.path);
     }
-    println!(
-        "removed {}; kept {} and {}. Finish with: brew uninstall thanos",
-        ui::count(entries.len(), "job", "jobs"),
-        ui::show(&cfg.dir),
-        ui::show(&cfg.log_file())
-    );
+    println!("removed {}", ui::count(entries.len(), "job", "jobs"));
+    for p in [cfg.dir.clone(), cfg.log_file()] {
+        if remove_path(&p)? {
+            println!("removed {}", ui::show(&p));
+        }
+    }
+    let exe = fs::canonicalize(std::env::current_exe()?)?;
+    let s = exe.to_string_lossy();
+    let Some((prefix, _)) = s.split_once("/Cellar/thanos/") else {
+        println!("not a Homebrew install; delete {} yourself", ui::show(&exe));
+        return Ok(());
+    };
+    let brew = Path::new(prefix).join("bin/brew");
+    let ok = Command::new(&brew)
+        .args(["uninstall", BREW_FORMULA])
+        .status()
+        .is_ok_and(|s| s.success());
+    if !ok {
+        bail!("brew uninstall failed; run: brew uninstall {BREW_FORMULA}");
+    }
     Ok(())
+}
+
+const BREW_FORMULA: &str = "anubhavitis/thanos/thanos";
+
+/// Deletes a file or folder; false if it wasn't there.
+fn remove_path(p: &Path) -> Result<bool> {
+    let res = if p.is_dir() {
+        fs::remove_dir_all(p)
+    } else {
+        fs::remove_file(p)
+    };
+    match res {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.into()),
+    }
 }
 
 #[cfg(test)]
