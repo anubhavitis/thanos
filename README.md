@@ -25,7 +25,7 @@ cd ~/code/my-app && thanos add repo at 10:00  # this repo and all its worktrees
 thanos add dir ~/code at 22:30                # every git checkout under a folder
 thanos setup                                  # enable jobs + permissions walkthrough
 thanos status                                 # should be all ✓
-thanos check                                  # is cleanup required here?
+thanos check                                  # browse what's stale here; d to snap
 ```
 
 You must watch at least one repo or folder; nothing runs otherwise.
@@ -62,7 +62,7 @@ Never touched: non-git folders, source files, branches, `target/` folders that a
 | | `thanos add dir [path] [at HH:MM]` | Watch every git checkout under a folder |
 | | `thanos remove <path>` | Stop watching |
 | | `thanos list` | Watched repos/folders with time and state |
-| Clean | `thanos check [path]` | Dry run: stale/active dirs and space reclaimable, or "Nothing to clean." Inside a git repo: the repo and its worktrees; otherwise: checkouts under the folder |
+| Clean | `thanos check [path]` | Is cleanup needed? In a terminal, opens the browser below; piped or with `--list`, prints a flat stale/active list. Inside a git repo: the repo and its worktrees; otherwise: checkouts under the folder |
 | | `thanos check --all` | Same, over everything watched |
 | | `thanos snap [path]` | Clean up now in this terminal: everything, or one watched path |
 | Jobs | `thanos setup` | Enable all jobs, open Full Disk Access settings if needed, then `thanos status` |
@@ -74,9 +74,28 @@ Never touched: non-git folders, source files, branches, `target/` folders that a
 
 `[path]` defaults to the current directory. Idle threshold: 3 days. Override for a manual run with `THANOS_DAYS=7 thanos snap`.
 
+### Browsing with `check`
+
+In a terminal, `thanos check` opens an inline browser under your prompt:
+
+```
+thanos check
+▸ stale     42G  38 dirs reclaimable
+  active   101G  16 dirs kept
+↑↓ move  ⏎/→ open  ← back  d snap  q quit
+```
+
+- Enter on `stale` or `active` lists folders by size, biggest first; keep going down to each `target/` and `node_modules`. Inside a folder, paths are relative to it.
+- `d` snaps the selected stale row (one dir, or everything stale under a folder) after a `y/N` confirm. Active rows can't be snapped.
+- Snapping shows a progress bar (`████░░░░ 41%  47G/115G  12s`); `q` stops it after the current file.
+- On quit, the usual stale/active summary is printed, plus what was snapped.
+
+### Terminal output
+
 In a terminal:
 
-- slow commands show a gem spinner, and `snap` crumbles deleted paths to dust
+- scanning shows a found-checkouts count, then a progress bar with the size weighed so far
+- `snap` crumbles deleted paths to dust
 - paths under your home folder show as `~/…`
 - long lines wrap to the terminal width, indented under their text
 

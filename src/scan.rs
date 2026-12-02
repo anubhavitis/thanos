@@ -6,6 +6,7 @@ use std::{
     fs,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
     time::{Duration, SystemTime},
 };
 
@@ -55,11 +56,17 @@ pub struct Checkout {
 
 /// Every git checkout the entries cover, canonical and deduped.
 pub fn checkouts_of(entries: &[Entry]) -> Vec<PathBuf> {
+    checkouts_of_with(entries, &|_| {})
+}
+
+/// `checkouts_of`, calling `on_found(total so far)` as checkouts turn up.
+pub fn checkouts_of_with(entries: &[Entry], on_found: &dyn Fn(usize)) -> Vec<PathBuf> {
     let mut set = BTreeSet::new();
     for e in entries {
+        let base = set.len();
         let found = match e.kind {
             Kind::Repo => git::worktrees(&e.path),
-            Kind::Dir => checkouts_under(&e.path),
+            Kind::Dir => checkouts_under(&e.path, &|n| on_found(base + n)),
         };
         set.extend(
             found
@@ -67,11 +74,12 @@ pub fn checkouts_of(entries: &[Entry]) -> Vec<PathBuf> {
                 .filter_map(|c| fs::canonicalize(c).ok())
                 .filter(|c| c.is_dir()),
         );
+        on_found(set.len());
     }
     set.into_iter().collect()
 }
 
-fn checkouts_under(root: &Path) -> Vec<PathBuf> {
+fn checkouts_under(root: &Path, on_found: &dyn Fn(usize)) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut it = WalkDir::new(root).max_depth(DIR_SCAN_DEPTH).into_iter();
     while let Some(e) = next(&mut it) {
@@ -80,7 +88,10 @@ fn checkouts_under(root: &Path) -> Vec<PathBuf> {
         }
         let is_dir = e.file_type().is_dir();
         if e.file_name() == ".git" {
-            found.extend(e.path().parent().map(Path::to_path_buf));
+            if let Some(p) = e.path().parent() {
+                found.push(p.to_path_buf());
+                on_found(found.len());
+            }
             if is_dir {
                 it.skip_current_dir();
             }
@@ -101,35 +112,58 @@ fn next(it: &mut walkdir::IntoIter) -> Option<walkdir::DirEntry> {
 }
 
 /// Classifies each checkout that has junk; others are dropped. Order is preserved.
+#[cfg(test)]
 pub fn analyze(checkouts: &[PathBuf], days: u64) -> Vec<Checkout> {
+    analyze_with(checkouts, days, &|| {}, &AtomicU64::new(0))
+}
+
+/// `analyze`, calling `on_done` once per checkout as it finishes (from worker threads)
+/// and adding every byte measured to `weighed` as it goes.
+pub fn analyze_with(
+    checkouts: &[PathBuf],
+    days: u64,
+    on_done: &(dyn Fn() + Sync),
+    weighed: &AtomicU64,
+) -> Vec<Checkout> {
     let cutoff = SystemTime::now() - Duration::from_secs(days * 86_400);
     checkouts
         .par_iter()
         .filter_map(|c| {
-            if !git::is_checkout(c) {
-                return None;
-            }
-            let nested = nested_in(c, checkouts);
-            let dirs = junk_dirs(c, &nested);
-            if dirs.is_empty() {
-                return None;
-            }
-            let state = if git_active(c, cutoff) || files_active(c, &nested, cutoff) {
-                State::Active
-            } else {
-                State::Stale
-            };
-            let junk = dirs
-                .into_par_iter()
-                .map(|(path, kind)| Junk {
-                    bytes: dir_size(&path),
-                    path,
-                    kind,
-                })
-                .collect();
-            Some(Checkout { state, junk })
+            let res = classify(c, checkouts, cutoff, weighed);
+            on_done();
+            res
         })
         .collect()
+}
+
+fn classify(
+    c: &Path,
+    all: &[PathBuf],
+    cutoff: SystemTime,
+    weighed: &AtomicU64,
+) -> Option<Checkout> {
+    if !git::is_checkout(c) {
+        return None;
+    }
+    let nested = nested_in(c, all);
+    let dirs = junk_dirs(c, &nested);
+    if dirs.is_empty() {
+        return None;
+    }
+    let state = if git_active(c, cutoff) || files_active(c, &nested, cutoff) {
+        State::Active
+    } else {
+        State::Stale
+    };
+    let junk = dirs
+        .into_par_iter()
+        .map(|(path, kind)| Junk {
+            bytes: dir_size(&path, weighed),
+            path,
+            kind,
+        })
+        .collect();
+    Some(Checkout { state, junk })
 }
 
 /// Checkouts inside `c`: judged on their own, so excluded from `c`'s walks.
@@ -216,7 +250,8 @@ fn junk_dirs(c: &Path, nested: &[PathBuf]) -> Vec<(PathBuf, JunkKind)> {
 }
 
 /// Disk usage like `du -sk`, hard links counted once.
-pub fn dir_size(path: &Path) -> u64 {
+/// `du`-style size (hard links once); each file's size is also added to `weighed`.
+pub fn dir_size(path: &Path, weighed: &AtomicU64) -> u64 {
     let mut seen = HashSet::new();
     let mut total = 0;
     for e in WalkDir::new(path).into_iter().filter_map(Result::ok) {
@@ -224,7 +259,9 @@ pub fn dir_size(path: &Path) -> u64 {
         if !m.is_dir() && m.nlink() > 1 && !seen.insert((m.dev(), m.ino())) {
             continue;
         }
-        total += m.blocks() * 512;
+        let b = m.blocks() * 512;
+        weighed.fetch_add(b, Ordering::Relaxed);
+        total += b;
     }
     total
 }
@@ -341,6 +378,6 @@ mod tests {
     fn sizes_count_blocks() {
         let tmp = tempfile::tempdir().unwrap();
         fs::write(tmp.path().join("f"), vec![0u8; 10_000]).unwrap();
-        assert!(dir_size(tmp.path()) >= 10_000);
+        assert!(dir_size(tmp.path(), &AtomicU64::new(0)) >= 10_000);
     }
 }

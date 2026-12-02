@@ -1,15 +1,32 @@
 //! The cleaner: dry-run report or real deletion.
 
-use std::{fs, path::PathBuf, process::Command};
+use std::{
+    fs,
+    path::PathBuf,
+    process::Command,
+    sync::{atomic::AtomicU64, Arc},
+};
 
 use anyhow::{bail, Result};
 
 use crate::{
+    browse,
     config::{Config, Entry, Kind, DEFAULT_TIME},
     git,
     scan::{self, Checkout, Junk, JunkKind, State},
-    ui::{self, Spinner, Stone},
+    ui::{self, Bar, Spinner, Stone},
 };
+
+/// What `run` does with the scan.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// Delete stale junk (jobs, `snap`).
+    Snap,
+    /// Dry run, flat list.
+    List,
+    /// Dry run, interactive browser (can snap after confirm).
+    Browse,
+}
 
 pub enum Target {
     All,
@@ -70,7 +87,8 @@ fn select(cfg: &Config, target: &Target) -> Result<Vec<Entry>> {
     Ok(entries)
 }
 
-pub fn run(cfg: &Config, target: Target, dry_run: bool) -> Result<()> {
+pub fn run(cfg: &Config, target: Target, mode: Mode) -> Result<()> {
+    let dry_run = mode != Mode::Snap;
     let entries = select(cfg, &target)?;
     match (&target, dry_run) {
         (Target::Scan(kind, path), true) => {
@@ -92,37 +110,75 @@ pub fn run(cfg: &Config, target: Target, dry_run: bool) -> Result<()> {
         }
     }
     let checkouts = {
-        let _s = Spinner::start("finding checkouts…");
-        scan::checkouts_of(&entries)
+        let s = Spinner::start("finding checkouts…");
+        scan::checkouts_of_with(&entries, &|n| {
+            s.set(format!("finding checkouts… {n} found"))
+        })
     };
     let reports = {
-        let _s = Spinner::start(format!(
-            "weighing {}…",
-            ui::count(checkouts.len(), "checkout", "checkouts")
-        ));
-        scan::analyze(&checkouts, cfg.days)
+        let weighed = Arc::new(AtomicU64::new(0));
+        let bar = Bar::start(checkouts.len(), "weighing checkouts", weighed.clone());
+        scan::analyze_with(&checkouts, cfg.days, &|| bar.inc(), &weighed)
     };
-    if dry_run {
-        report(&reports, cfg.days);
-    } else {
-        snap(&reports, before, &target);
+    match mode {
+        Mode::Snap => snap(&reports, before, &target),
+        Mode::List => report(&reports, cfg.days),
+        Mode::Browse => {
+            let gone = browse::run(&reports)?;
+            let left: Vec<Checkout> = reports
+                .into_iter()
+                .map(|c| Checkout {
+                    state: c.state,
+                    junk: c
+                        .junk
+                        .into_iter()
+                        .filter(|j| !gone.iter().any(|g| g.path == j.path))
+                        .collect(),
+                })
+                .collect();
+            summary(&left, cfg.days);
+            if !gone.is_empty() {
+                let mut done = Tally::default();
+                for g in &gone {
+                    done.add(&Junk {
+                        path: g.path.clone(),
+                        kind: g.kind,
+                        bytes: g.bytes,
+                    });
+                }
+                println!(
+                    "{}snapped {} ({}: {}); free: {before}G -> {}G",
+                    gem_prefix(),
+                    done.dirs(),
+                    ui::size(done.bytes),
+                    done.breakdown(),
+                    free_gib()
+                );
+            }
+        }
     }
     Ok(())
 }
 
-fn report(reports: &[Checkout], days: u64) {
+fn tallies(reports: &[Checkout]) -> (Tally, Tally) {
     let (mut stale, mut active) = (Tally::default(), Tally::default());
     for c in reports {
         for j in &c.junk {
+            match c.state {
+                State::Stale => stale.add(j),
+                State::Active => active.add(j),
+            }
+        }
+    }
+    (stale, active)
+}
+
+fn report(reports: &[Checkout], days: u64) {
+    for c in reports {
+        for j in &c.junk {
             let label = match c.state {
-                State::Stale => {
-                    stale.add(j);
-                    ui::paint("stale ", Stone::Reality)
-                }
-                State::Active => {
-                    active.add(j);
-                    ui::paint("active", Stone::Time)
-                }
+                State::Stale => ui::paint("stale ", Stone::Reality),
+                State::Active => ui::paint("active", Stone::Time),
             };
             println!(
                 "  {label} {:>6}  {:<12}  {}",
@@ -135,6 +191,12 @@ fn report(reports: &[Checkout], days: u64) {
     if !reports.iter().all(|c| c.junk.is_empty()) {
         println!();
     }
+    summary(reports, days);
+}
+
+/// Stale/active totals and the verdict.
+fn summary(reports: &[Checkout], days: u64) {
+    let (stale, active) = tallies(reports);
     if stale.dirs > 0 {
         println!(
             "Stale  (idle >{days}d): {}, {} reclaimable ({})",

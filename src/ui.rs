@@ -5,6 +5,10 @@ use std::{
     io::{IsTerminal, Write},
     path::Path,
     sync::OnceLock,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
     thread,
     time::Duration,
 };
@@ -204,6 +208,56 @@ impl Spinner {
             .with_message(msg.into());
         pb.enable_steady_tick(Duration::from_millis(90));
         Spinner(Some(pb))
+    }
+}
+
+impl Spinner {
+    pub fn set(&self, msg: impl Into<String>) {
+        if let Some(pb) = &self.0 {
+            pb.set_message(msg.into());
+        }
+    }
+}
+
+/// Progress bar over `len` items on stderr, with a live byte count read from `bytes`;
+/// no-op when plain. Cleared on drop.
+pub struct Bar(Option<ProgressBar>);
+
+impl Bar {
+    pub fn start(len: usize, msg: impl Into<String>, bytes: Arc<AtomicU64>) -> Self {
+        if !fancy() {
+            return Bar(None);
+        }
+        let style = ProgressStyle::with_template(
+            "  {msg} {bar:24.magenta/white.dim} {pos}/{len} · {bytes_seen}  {elapsed}",
+        )
+        .expect("static template")
+        .with_key(
+            "bytes_seen",
+            move |_: &indicatif::ProgressState, w: &mut dyn std::fmt::Write| {
+                let _ = write!(w, "{}", size(bytes.load(Ordering::Relaxed)));
+            },
+        )
+        .progress_chars("██░");
+        let pb = ProgressBar::new(len as u64)
+            .with_style(style)
+            .with_message(msg.into());
+        pb.enable_steady_tick(Duration::from_millis(100));
+        Bar(Some(pb))
+    }
+
+    pub fn inc(&self) {
+        if let Some(pb) = &self.0 {
+            pb.inc(1);
+        }
+    }
+}
+
+impl Drop for Bar {
+    fn drop(&mut self) {
+        if let Some(pb) = &self.0 {
+            pb.finish_and_clear();
+        }
     }
 }
 

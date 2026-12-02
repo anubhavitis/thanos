@@ -1,3 +1,4 @@
+mod browse;
 mod config;
 mod doctor;
 mod git;
@@ -8,6 +9,7 @@ mod ui;
 
 use std::{
     fs,
+    io::IsTerminal,
     path::{Path, PathBuf},
     process::{Command, ExitCode},
 };
@@ -19,7 +21,7 @@ use clap::{
 };
 
 use config::{Config, Entry, Kind, Time, DEFAULT_TIME};
-use snap::Target;
+use snap::{Mode, Target};
 use ui::Stone;
 
 #[derive(Parser)]
@@ -55,7 +57,7 @@ const GROUPS: &[(&str, Stone, Rows)] = &[
         "Clean",
         Stone::Reality,
         &[
-            ("check [path | --all]", "Dry run: is cleanup needed here, or anywhere watched?"),
+            ("check [path | --all]", "Is cleanup needed here, or anywhere watched? Browse with arrow keys, d to snap (--list for plain)"),
             ("snap [path]", "Clean up now: everything watched, or one watched path"),
         ],
     ),
@@ -146,6 +148,9 @@ enum Cmd {
         path: Option<PathBuf>,
         #[arg(long, conflicts_with = "path")]
         all: bool,
+        /// Print a flat list instead of the interactive browser
+        #[arg(long)]
+        list: bool,
     },
     /// Clean up now (everything watched, or one watched path)
     Snap { path: Option<PathBuf> },
@@ -202,10 +207,10 @@ fn dispatch(cfg: &Config, cmd: Cmd) -> Result<ExitCode> {
         Cmd::List => list(cfg)?,
         Cmd::Setup => return setup(cfg),
         Cmd::Status => return status(cfg),
-        Cmd::Check { path, all } => check(cfg, path, all)?,
+        Cmd::Check { path, all, list } => check(cfg, path, all, list)?,
         Cmd::Snap { path } => {
             let target = path.map_or(Target::All, |p| Target::Only(real(&p)));
-            snap::run(cfg, target, false)?
+            snap::run(cfg, target, Mode::Snap)?
         }
         Cmd::Enable => enable(cfg)?,
         Cmd::Disable => disable(cfg)?,
@@ -214,7 +219,8 @@ fn dispatch(cfg: &Config, cmd: Cmd) -> Result<ExitCode> {
         Cmd::Uninstall => uninstall(cfg)?,
         Cmd::Run { dry_run, only } => {
             let target = only.map_or(Target::All, Target::Only);
-            snap::run(cfg, target, dry_run)?
+            let mode = if dry_run { Mode::List } else { Mode::Snap };
+            snap::run(cfg, target, mode)?
         }
         Cmd::Probe { dir } => doctor::probe_child(&dir)?,
     }
@@ -352,9 +358,15 @@ fn disable(cfg: &Config) -> Result<()> {
     Ok(())
 }
 
-fn check(cfg: &Config, path: Option<PathBuf>, all: bool) -> Result<()> {
+fn check(cfg: &Config, path: Option<PathBuf>, all: bool, list: bool) -> Result<()> {
+    let interactive = !list && ui::tty() && std::io::stdin().is_terminal();
+    let mode = if interactive {
+        Mode::Browse
+    } else {
+        Mode::List
+    };
     if all {
-        return snap::run(cfg, Target::All, true);
+        return snap::run(cfg, Target::All, mode);
     }
     let arg = match path {
         Some(p) => p,
@@ -367,7 +379,7 @@ fn check(cfg: &Config, path: Option<PathBuf>, all: bool) -> Result<()> {
             _ => bail!("not a folder: {}", arg.display()),
         },
     };
-    snap::run(cfg, target, true)
+    snap::run(cfg, target, mode)
 }
 
 /// Removes the pre-Rust install (~/.local/share/thanos and its ~/.local/bin/thanos script).
