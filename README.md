@@ -2,6 +2,8 @@
 
 *"Perfectly balanced, as all disks should be."*
 
+**Website:** [thanos.anubhav.wtf](https://thanos.anubhav.wtf)
+
 Dependency and build folders pile up fast: every git worktree gets its own `node_modules` and Cargo `target/`, often gigabytes each. thanos is a macOS launchd tool that deletes them in git checkouts you haven't touched for a few days. Checkouts you're actively working in keep everything.
 
 ## Install
