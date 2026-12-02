@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>thanos docs</title>
+    <meta name="description" content="Every thanos command, how it decides what's idle, Full Disk Access, and files." />
+    <link rel="canonical" href="https://thanos.anubhav.wtf/docs" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="/icon32.png" type="image/png" sizes="32x32" />
+    <style>
+      :root {
+        color-scheme: dark light;
+        --bg: #0d1117; --sunk: #010409; --line: #30363d; --ink: #e6edf3; --muted: #9aa4b0; --accent: #a855f7;
+        --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+        --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      }
+      @media (prefers-color-scheme: light) {
+        :root { --bg: #fff; --sunk: #f6f8fa; --line: #d1d9e0; --ink: #1f2328; --muted: #59636e; --accent: #8250df; }
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.65 var(--sans); -webkit-font-smoothing: antialiased; }
+      main { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 32px 0 80px; }
+      .top { display: flex; gap: 16px; align-items: baseline; margin-bottom: 24px; font: 13px var(--mono); }
+      .top a { color: var(--muted); text-decoration: none; }
+      .top a:hover { color: var(--ink); }
+      h1 { font: 600 26px/1.3 var(--mono); margin: 0 0 8px; }
+      h2 { font: 600 18px/1.3 var(--mono); margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+      h3 { font: 600 15px/1.3 var(--mono); margin: 24px 0 8px; }
+      p, li { color: var(--muted); }
+      strong { color: var(--ink); }
+      a { color: var(--accent); }
+      code { font: 13px var(--mono); color: var(--ink); background: var(--sunk); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+      pre { background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow-x: auto; }
+      pre code { border: 0; padding: 0; background: none; font-size: 12.5px; line-height: 1.6; }
+      .tbl { overflow-x: auto; }
+      table { border-collapse: collapse; width: 100%; font-size: 14px; }
+      th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+      th { color: var(--ink); font-weight: 600; }
+      td { color: var(--muted); }
+      td code { white-space: nowrap; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav class="top"><a href="/">← thanos</a><a href="https://github.com/anubhavitis/thanos">GitHub</a></nav>
+<h1 id="thanos-docs">thanos docs</h1>
+<h2 id="how-it-works">How it works</h2>
+<p>Each watched repo or folder gets its own daily launchd job at its own time (local; if the Mac was asleep, the job runs on wake). For every git checkout it covers:</p>
+<ol><li><strong>Is it idle?</strong> No git activity (commits, checkouts, staging) and no file changed for 3 days. If not idle, nothing is touched.</li><li><strong>If idle, delete</strong> every <code>node_modules</code> (including nested ones) and every <code>target/</code> next to a <code>Cargo.toml</code>.</li><li>Log each deleted dir and the total.</li><li>If anything was deleted, show a notification: "Deleted N GB".</li></ol>
+<div class="tbl"><table><thead><tr><th>Watch</th><th>Covers</th></tr></thead><tbody><tr><td><code>repo &lt;path&gt;</code></td><td>The repo and all its git worktrees, wherever they live</td></tr><tr><td><code>dir &lt;path&gt;</code></td><td>Every git checkout under the folder (up to 8 levels deep)</td></tr></tbody></table></div>
+<p>Never touched: non-git folders, source files, branches, <code>target/</code> folders that aren't Rust builds. A worktree nested inside another checkout is judged on its own activity.</p>
+<h2 id="commands">Commands</h2>
+<p><code>[path]</code> defaults to the current directory. <code>thanos &lt;command&gt; --help</code> gives details.</p>
+<div class="tbl"><table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody><tr><td><code>thanos add repo [path] [at HH:MM]</code></td><td>Watch a repo and its worktrees, daily at HH:MM (default 10:00). Re-run with <code>at</code> to change the time</td></tr><tr><td><code>thanos add dir [path] [at HH:MM]</code></td><td>Watch every git checkout under a folder</td></tr><tr><td><code>thanos remove &lt;path&gt;</code></td><td>Stop watching</td></tr><tr><td><code>thanos list</code></td><td>Watched repos/folders with time and state</td></tr><tr><td><code>thanos check [path]</code></td><td>Is cleanup needed? Opens the browser below; piped or with <code>--list</code>, prints a flat list. Inside a repo: the repo and its worktrees; otherwise: checkouts under the folder</td></tr><tr><td><code>thanos check --all</code></td><td>Same, over everything watched</td></tr><tr><td><code>thanos snap [path]</code></td><td>Clean up now: everything watched, or one watched path</td></tr><tr><td><code>thanos setup</code></td><td>Enable all jobs, open Full Disk Access settings if needed, then <code>thanos status</code></td></tr><tr><td><code>thanos status</code></td><td>✓/✗ per watched path (job enabled, time, last exit) and Full Disk Access, with a fix under each ✗</td></tr><tr><td><code>thanos enable</code> / <code>disable</code></td><td>Turn all jobs on / off (config kept)</td></tr><tr><td><code>thanos log [n]</code></td><td>Last n log lines (default 50)</td></tr><tr><td><code>thanos permissions</code></td><td>Each permission with granted/pending status; <code>g</code> grants the selected one</td></tr><tr><td><code>thanos uninstall</code></td><td>Remove all jobs, config, log, the brew package and tap</td></tr></tbody></table></div>
+<p>Idle threshold: 3 days. Override for a manual run: <code>THANOS_DAYS=7 thanos snap</code>.</p>
+<h3 id="check-browser"><code>check</code> browser</h3>
+<pre><code>thanos check
+▸ stale     42G  38 dirs reclaimable
+  active   101G  16 dirs kept
+↑↓ move  ⏎/→ open  ← back  d snap  q quit</code></pre>
+<ul><li>Enter drills into folders (biggest first), down to each <code>target/</code> and <code>node_modules</code>.</li><li><code>d</code> snaps the selected stale row after a <code>y/N</code> confirm. Active rows can't be snapped.</li><li><code>q</code> during a snap stops after the current file.</li></ul>
+<h3 id="permissions-screen"><code>permissions</code> screen</h3>
+<pre><code>thanos permissions
+▸ ✓ Full Disk Access: /bin/bash    granted
+  ✓ Write ~/Library/LaunchAgents   granted
+  ? Notifications: Script Editor   unknown
+↑↓ move  g grant  r recheck  q quit</code></pre>
+<ul><li><code>g</code> on Full Disk Access opens System Settings with the steps; press <code>r</code> when done.</li><li><code>g</code> on Notifications sends a test notification and asks if it appeared (macOS doesn't let a CLI read this setting).</li></ul>
+<h2 id="full-disk-access">Full Disk Access</h2>
+<p>launchd jobs can't read <code>~/Documents</code>, <code>~/Desktop</code>, <code>~/Downloads</code> or iCloud unless the program running them has Full Disk Access. Jobs run <code>thanos</code> through <code>/bin/bash</code>, so a grant to <code>/bin/bash</code> survives <code>brew upgrade</code>:</p>
+<ol><li>System Settings → Privacy &amp; Security → Full Disk Access</li><li>Click <strong>+</strong>, press ⌘⇧G, type <code>/bin/bash</code>, Enter, Open</li><li>Turn <code>/bin/bash</code> on, then run <code>thanos status</code></li></ol>
+<p>This grants Full Disk Access to every bash script launchd runs, not just thanos.</p>
+<p>Notifications appear under <strong>Script Editor</strong>; enable it in System Settings → Notifications if you see none.</p>
+<h2 id="files">Files</h2>
+<div class="tbl"><table><thead><tr><th>Path</th><th>What</th></tr></thead><tbody><tr><td><code>$(brew --prefix)/bin/thanos</code></td><td>The command</td></tr><tr><td><code>~/Library/LaunchAgents/local.thanos.&lt;id&gt;.plist</code></td><td>One launchd job per watched path</td></tr><tr><td><code>~/.config/thanos/watch</code></td><td>Watched paths: <code>kind&lt;TAB&gt;path&lt;TAB&gt;HH:MM</code></td></tr><tr><td><code>~/Library/Logs/thanos.log</code></td><td>Log</td></tr></tbody></table></div>
+<p>Output is coloured in a terminal; set <code>NO_COLOR</code> to turn colour off. Jobs, pipes and the log get plain text with full paths.</p>
+<h2 id="upgrade">Upgrade</h2>
+<pre><code>brew update &amp;&amp; brew upgrade thanos</code></pre>
+<p>Jobs keep working: they run Homebrew's stable <code>bin/thanos</code> link.</p>
+<p>Coming from the old bash version? <code>brew install</code>, then <code>thanos setup</code>: it keeps your watch list, repoints jobs and removes <code>~/.local/share/thanos</code> and <code>~/.local/bin/thanos</code>.</p>
+<h2 id="development">Development</h2>
+<pre><code>cargo test
+cargo clippy --all-targets -- -D warnings
+THANOS_CFG_DIR=/tmp/thanos-cfg cargo run -- check   # never test against your real config</code></pre>
+<p>Release: bump <code>version</code> in <code>Cargo.toml</code>, push a <code>vX.Y.Z</code> tag. CI builds the Apple Silicon binary and attaches it to a GitHub release; if <code>HOMEBREW_TAP_TOKEN</code> is set it also updates <code>Formula/thanos.rb</code> in <code>anubhavitis/homebrew-thanos</code>.</p>
+    </main>
+  </body>
+</html>

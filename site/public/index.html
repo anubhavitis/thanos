@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>thanos: snap node_modules and target/ in checkouts you stopped touching</title>
+    <title>thanos: see which checkouts are filling your Mac</title>
     <meta
       name="description"
-      content="thanos deletes node_modules and Rust target/ in git checkouts idle for 3 days, once a day, on your Mac. Install with Homebrew."
+      content="thanos check lists node_modules and Rust target/ in git checkouts idle for 3 days. Install with Homebrew on a Mac."
     />
     <link rel="canonical" href="https://thanos.anubhav.wtf/" />
     <meta name="color-scheme" content="dark light" />
@@ -19,22 +19,22 @@
     <meta property="og:title" content="thanos: perfectly balanced, as all disks should be" />
     <meta
       property="og:description"
-      content="Snaps node_modules and Rust target/ in git checkouts you stopped touching. brew install anubhavitis/thanos/thanos"
+      content="Run thanos check to see node_modules and Rust target/ in checkouts you stopped opening. brew install anubhavitis/thanos/thanos"
     />
-    <meta property="og:image" content="https://thanos.anubhav.wtf/og.png?v=1" />
+    <meta property="og:image" content="https://thanos.anubhav.wtf/og.png?v=2" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Six coloured gems in a ring next to the thanos name and its brew install command." />
+    <meta property="og:image:alt" content="A checkout with one corner removed, next to the thanos name and its brew install command." />
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@anubhavitis" />
     <meta name="twitter:title" content="thanos: perfectly balanced, as all disks should be" />
     <meta
       name="twitter:description"
-      content="Snaps node_modules and Rust target/ in git checkouts you stopped touching. brew install anubhavitis/thanos/thanos"
+      content="Run thanos check to see node_modules and Rust target/ in checkouts you stopped opening. brew install anubhavitis/thanos/thanos"
     />
-    <meta name="twitter:image" content="https://thanos.anubhav.wtf/og.png?v=1" />
+    <meta name="twitter:image" content="https://thanos.anubhav.wtf/og.png?v=2" />
 
     <link rel="icon" href="/icon32.png" type="image/png" sizes="32x32" />
     <link rel="icon" href="/icon128.png" type="image/png" sizes="128x128" />
@@ -87,16 +87,19 @@
       }
       body {
         margin: 0;
-        min-height: 100vh;
         background: var(--bg);
         color: var(--ink);
         font: 16px/1.6 var(--sans);
         -webkit-font-smoothing: antialiased;
       }
+      a,
+      button {
+        touch-action: manipulation;
+      }
       main {
         width: min(720px, calc(100% - 32px));
         margin: 0 auto;
-        padding: 40px 0 80px;
+        padding: 0;
       }
       a {
         color: var(--ink);
@@ -106,6 +109,22 @@
         outline-offset: 3px;
         border-radius: 3px;
       }
+      .skip {
+        position: absolute;
+        left: 12px;
+        top: 8px;
+        z-index: 20;
+        padding: 8px 12px;
+        border-radius: 7px;
+        background: var(--accent);
+        color: #fff;
+        font: 600 12.5px var(--mono);
+        text-decoration: none;
+        transform: translateY(-150%);
+      }
+      .skip:focus {
+        transform: none;
+      }
 
       .topbar {
         position: fixed;
@@ -113,6 +132,7 @@
         left: 0;
         right: 0;
         z-index: 10;
+        padding-top: env(safe-area-inset-top);
         background: color-mix(in srgb, var(--bg) 86%, transparent);
         backdrop-filter: blur(10px);
         border-bottom: 1px solid transparent;
@@ -133,10 +153,11 @@
         letter-spacing: 0.02em;
         color: var(--muted);
       }
-      .brand img {
+      .mark {
         width: 26px;
         height: 26px;
-        border-radius: 7px;
+        flex: none;
+        color: var(--ink);
       }
       .nav {
         margin-left: auto;
@@ -151,33 +172,36 @@
       .nav a:hover {
         color: var(--ink);
       }
-      .nav a.get {
-        color: var(--accent);
-      }
 
       .sec {
         min-height: 100vh;
+        min-height: 100dvh;
         display: flex;
         flex-direction: column;
         justify-content: center;
         padding: 76px 0 56px;
+        scroll-margin-top: 0;
       }
-      @media (max-width: 640px), (max-height: 700px) {
+      @media (min-width: 700px) and (min-height: 740px) {
+        html {
+          scroll-snap-type: y mandatory;
+          overscroll-behavior-y: none;
+        }
+        .sec {
+          height: 100dvh;
+          scroll-snap-align: start;
+          scroll-snap-stop: always;
+        }
+      }
+      @media (max-width: 640px) {
         .sec {
           min-height: 0;
+          height: auto;
           padding: 40px 0;
         }
         .sec.hero {
           padding-top: 80px;
         }
-      }
-
-      .gems {
-        display: flex;
-        gap: 6px;
-        margin: 0 0 18px;
-        font-size: 13px;
-        line-height: 1;
       }
       h1 {
         margin: 0 0 18px;
@@ -186,71 +210,129 @@
         font-weight: 600;
         line-height: 1.3;
         letter-spacing: -0.03em;
+        text-wrap: balance;
       }
       h1 .fix {
         color: var(--accent);
       }
-      .lede {
-        margin: 0 0 30px;
+      .lede,
+      .safe {
+        margin: 0;
         color: var(--muted);
+        text-wrap: pretty;
+      }
+      .lede {
+        margin-bottom: 30px;
         font-size: 17px;
         max-width: 34rem;
       }
+      .safe {
+        margin: 18px 0 0;
+        font-size: 14px;
+        max-width: 34rem;
+      }
 
-      /* The one action on the page: copy this line. */
       .install {
+        position: relative;
         display: flex;
         align-items: center;
         gap: 10px;
         width: 100%;
         max-width: 560px;
-        padding: 6px 6px 6px 16px;
+        padding: 12px 44px 12px 16px;
         border: 1px solid var(--line);
         border-radius: 10px;
         background: var(--sunk);
         font-family: var(--mono);
         font-size: 14px;
       }
+      .cmds {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+        gap: 2px;
+      }
+      .cmds div {
+        display: flex;
+        gap: 8px;
+        min-width: 0;
+      }
       .install .prompt {
         color: var(--muted);
         user-select: none;
       }
       .install code {
-        flex: 1;
         min-width: 0;
         overflow-x: auto;
         white-space: nowrap;
         color: var(--ink);
       }
       .copy {
-        flex: none;
-        padding: 8px 14px;
-        border: 1px solid var(--accent);
-        border-radius: 7px;
-        background: var(--accent);
-        color: #fff;
-        font: 600 12.5px var(--mono);
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: 28px;
+        height: 28px;
+        display: grid;
+        place-items: center;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--accent);
         cursor: pointer;
-        transition: filter 0.16s ease, transform 0.12s ease;
+        transition: background-color 0.16s ease, transform 0.12s ease;
+      }
+      .copy .ic {
+        width: 15px;
+        height: 15px;
+        grid-area: 1 / 1;
+      }
+      .copy .ok {
+        display: none;
+      }
+      .copy.done .ok {
+        display: block;
+      }
+      .copy.done .ic:not(.ok) {
+        display: none;
       }
       .copy:hover {
-        filter: brightness(1.12);
+        background: color-mix(in srgb, var(--accent) 14%, transparent);
       }
       .copy:active {
         transform: translateY(1px);
       }
       .copy.done {
-        background: var(--time);
-        border-color: var(--time);
+        color: var(--time);
       }
       .fine {
-        margin: 10px 0 40px;
+        margin: 14px 0 0;
         color: var(--muted);
         font-family: var(--mono);
         font-size: 11.5px;
       }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
 
-      /* A real `thanos check` screen, as it renders in a terminal. */
+      .sample {
+        margin: 48px 0 12px;
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
       .term {
         border: 1px solid var(--line);
         border-radius: 10px;
@@ -275,6 +357,7 @@
         padding: 14px 16px 16px;
         overflow-x: auto;
         font: 12.5px/1.65 var(--mono);
+        font-variant-numeric: tabular-nums;
         color: var(--ink);
       }
       .m {
@@ -292,9 +375,6 @@
       .pw {
         color: var(--power);
       }
-      .so {
-        color: var(--soul);
-      }
 
       h2 {
         margin: 0 0 22px;
@@ -307,10 +387,10 @@
       }
       .steps {
         list-style: none;
-        margin: 0 0 24px;
+        margin: 0;
         padding: 0;
         display: grid;
-        gap: 22px;
+        gap: 28px;
       }
       .steps li {
         display: grid;
@@ -321,12 +401,15 @@
         font: 700 11px/1.9 var(--mono);
         letter-spacing: 0.04em;
       }
-      .steps h3 {
+      .steps h3,
+      .split h3 {
         margin: 0 0 4px;
         font-size: 15.5px;
         font-weight: 600;
       }
-      .steps p {
+      .steps p,
+      .split li,
+      .note {
         margin: 0;
         color: var(--muted);
         font-size: 14.5px;
@@ -340,9 +423,28 @@
         border-radius: 4px;
         white-space: nowrap;
       }
-      .note {
-        margin: 0;
+      .split {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 40px;
+        margin-top: 0;
+      }
+      .split h3 {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
         color: var(--muted);
+      }
+      .split ul {
+        margin: 8px 0 0;
+        padding-left: 18px;
+      }
+      .split li + li {
+        margin-top: 6px;
+      }
+      .note {
+        margin-top: 36px;
         font-size: 14px;
       }
 
@@ -381,11 +483,21 @@
       }
       @media (max-width: 560px) {
         .install {
+          flex-direction: column;
+          align-items: stretch;
           font-size: 12.5px;
-          padding-left: 12px;
+          padding: 10px 40px 10px 12px;
+        }
+        .install code {
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
         }
         .term pre {
           font-size: 11px;
+        }
+        .split {
+          grid-template-columns: 1fr;
+          gap: 18px;
         }
       }
       @media (prefers-reduced-motion: reduce) {
@@ -393,50 +505,72 @@
           scroll-behavior: auto;
         }
         .copy,
-        .endlinks a {
+        .endlinks a,
+        .topbar {
           transition: none;
         }
       }
     </style>
   </head>
   <body>
+    <a class="skip" href="#main">Skip to content</a>
     <div class="topbar" id="topbar">
       <div class="brand">
-        <img src="/icon128.png" width="26" height="26" alt="" />
-        <span>thanos</span>
+        <svg class="mark" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+          <path fill="currentColor" d="M8 4h16a4 4 0 0 1 4 4v12h-8v8H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z"/>
+        </svg>
+        <span translate="no">thanos</span>
         <nav class="nav">
           <a href="#how">How it works</a>
-          <a href="https://github.com/anubhavitis/thanos" class="get">GitHub</a>
+          <a href="/docs">Docs</a>
+          <a href="https://github.com/anubhavitis/thanos">GitHub</a>
         </nav>
       </div>
     </div>
 
-    <main>
+    <main id="main">
       <section class="sec hero">
-        <div class="gems" aria-hidden="true">
-          <span style="color: var(--space)">◆</span><span style="color: var(--mind)">◆</span><span
-            style="color: var(--reality)">◆</span><span style="color: var(--power)">◆</span><span
-            style="color: var(--time)">◆</span><span style="color: var(--soul)">◆</span>
-        </div>
         <h1>
-          Every worktree gets its own node_modules and target/.<br />
-          <span class="fix">thanos snaps the ones you stopped touching.</span>
+          Checkouts you stopped opening are filling your Mac.<br />
+          <span class="fix" translate="no">thanos check</span> shows what you can delete.
         </h1>
         <p class="lede">
-          Once a day, on your Mac, it deletes dependency and Rust build folders in git checkouts
-          idle for 3 days. Checkouts you're working in keep everything.
+          Run it where your projects live. It lists <code class="i" translate="no">node_modules</code> and
+          Rust <code class="i" translate="no">target/</code> that have sat idle for 3&nbsp;days, and leaves
+          the checkouts you are using.
         </p>
 
         <div class="install">
-          <span class="prompt">$</span>
-          <code id="cmd">brew install anubhavitis/thanos/thanos</code>
-          <button class="copy" id="copy" type="button" aria-label="Copy install command">Copy</button>
+          <div class="cmds" id="cmd">
+            <div>
+              <span class="prompt">$</span>
+              <code translate="no">brew install anubhavitis/thanos/thanos</code>
+            </div>
+            <div>
+              <span class="prompt">$</span>
+              <code translate="no">thanos check</code>
+            </div>
+          </div>
+          <button class="copy" id="copy" type="button" aria-label="Copy">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+              <path d="M5 15V5a2 2 0 0 1 2-2h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <svg class="ic ok" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12.5 10 17.5 19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
         </div>
-        <p class="fine">macOS on Apple Silicon · needs <a href="https://brew.sh">Homebrew</a></p>
+        <p class="sr" id="status" aria-live="polite"></p>
+        <p class="fine">
+          Run the second command in your projects folder. macOS on Apple Silicon · needs
+          <a href="https://brew.sh">Homebrew</a>
+        </p>
 
-        <div class="term" role="img" aria-label="thanos check in a terminal: 42G stale and reclaimable across 38 dirs, 101G active and kept.">
-          <div class="term-bar"><i></i><i></i><i></i></div>
-<pre><span class="m">$</span> thanos check --all
+        <p class="sample">Sample</p>
+        <div class="term" role="img" aria-label="Sample of thanos check. 42G stale and reclaimable across 38 dirs. 101G active and kept.">
+          <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+<pre aria-hidden="true"><span class="m">$</span> thanos check
 <span class="b">thanos check</span>
 <span class="pw">▸</span> <span class="st">stale </span>    42G  <span class="b">38 dirs reclaimable</span>
   <span class="ac">active</span>   101G  16 dirs kept
@@ -445,76 +579,93 @@
         </div>
       </section>
 
+      <section class="sec" id="deletes">
+        <div class="split">
+          <div>
+            <h3>Deletes</h3>
+            <ul>
+              <li><code class="i" translate="no">node_modules</code>, including nested ones</li>
+              <li><code class="i" translate="no">target/</code> next to a <code class="i" translate="no">Cargo.toml</code></li>
+              <li>Only inside a git checkout, and only when it is stale</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Leaves</h3>
+            <ul>
+              <li>Source files</li>
+              <li>Branches and other git data</li>
+              <li>Folders that are not a checkout</li>
+              <li><code class="i" translate="no">target/</code> with no <code class="i" translate="no">Cargo.toml</code> beside it</li>
+            </ul>
+          </div>
+        </div>
+        <p class="note">
+          <code class="i" translate="no">npm install</code> and <code class="i" translate="no">cargo build</code>
+          put a deleted folder back.
+        </p>
+      </section>
+
+
       <section class="sec" id="how">
-        <h2>How it works</h2>
-        <ul class="steps">
+        <h2>See it, then schedule it</h2>
+        <ol class="steps">
           <li>
             <span class="n" style="color: var(--space)">01</span>
             <div>
-              <h3>Watch a repo or a folder</h3>
+              <h3><code class="i" translate="no">thanos check</code></h3>
               <p>
-                <code class="i">thanos add repo</code> covers a repo and all its worktrees;
-                <code class="i">thanos add dir ~/code</code> covers every checkout under a folder.
-                Each gets its own daily time.
+                Run it in your projects folder. A repo shows that repo and its worktrees. Any other
+                folder shows the checkouts inside it, biggest first.
               </p>
             </div>
           </li>
           <li>
             <span class="n" style="color: var(--mind)">02</span>
             <div>
-              <h3>Idle for 3 days? Snap.</h3>
+              <h3><code class="i">d</code> snaps one row</h3>
               <p>
-                No commits, checkouts or file changes for 3 days, and thanos deletes every
-                <code class="i">node_modules</code> and every <code class="i">target/</code> next to a
-                <code class="i">Cargo.toml</code>. Source, branches and non-git folders are never touched.
+                Stale means no commits, checkouts, or file changes for 3&nbsp;days. Press
+                <code class="i">d</code> and confirm to delete that row. Active rows stay.
               </p>
             </div>
           </li>
           <li>
-            <span class="n" style="color: var(--reality)">03</span>
+            <span class="n" style="color: var(--time)">03</span>
             <div>
-              <h3>Look before it runs</h3>
+              <h3>Schedule when you want it</h3>
               <p>
-                <code class="i">thanos check</code> opens a browser of what's stale, biggest first.
-                Drill into any folder and press <code class="i">d</code> to snap it now.
+                <code class="i" translate="no">thanos add repo</code> watches a repo and its worktrees;
+                <code class="i" translate="no">thanos add dir ~/code</code> watches every checkout under a folder.
+                <code class="i" translate="no">thanos setup</code> turns on the daily job (default 10:00, each
+                watch its own time). The job deletes without asking.
               </p>
             </div>
           </li>
-          <li>
-            <span class="n" style="color: var(--time)">04</span>
-            <div>
-              <h3>Turn it on</h3>
-              <p>
-                <code class="i">thanos setup</code> enables the daily launchd jobs and walks you through
-                Full Disk Access if anything lives under <code class="i">~/Documents</code>.
-                A notification tells you what was freed.
-              </p>
-            </div>
-          </li>
-        </ul>
-        <p class="note">
-          Reinstall a dependency and it's back: <code class="i">npm install</code>,
-          <code class="i">cargo build</code>. thanos only removes what a build can recreate.
-        </p>
+        </ol>
       </section>
 
       <section class="sec">
-        <nav class="endlinks">
-          <a href="https://github.com/anubhavitis/thanos">
-            <span class="lbl">Source</span>
-            <span class="val">github.com/anubhavitis/thanos</span>
-          </a>
-          <a href="https://www.anubhav.wtf">
-            <span class="lbl">Built by</span>
-            <span class="val">anubhav.wtf</span>
-          </a>
-        </nav>
+      <nav class="endlinks">
+        <a href="https://github.com/anubhavitis/thanos">
+          <span class="lbl">Source</span>
+          <span class="val">github.com/anubhavitis/thanos</span>
+        </a>
+        <a href="/docs">
+          <span class="lbl">Docs</span>
+          <span class="val">thanos.anubhav.wtf/docs</span>
+        </a>
+        <a href="https://www.anubhav.wtf">
+          <span class="lbl">Built by</span>
+          <span class="val">anubhav.wtf</span>
+        </a>
+      </nav>
       </section>
     </main>
 
     <script>
       const btn = document.getElementById("copy");
-      const cmd = document.getElementById("cmd").textContent;
+      const status = document.getElementById("status");
+      const cmd = [...document.querySelectorAll("#cmd code")].map((n) => n.textContent.trim()).join("\n");
       btn.addEventListener("click", async () => {
         let ok = false;
         try {
@@ -529,25 +680,80 @@
           ok = document.execCommand("copy");
         }
         if (ok) {
-          btn.textContent = "Copied";
           btn.classList.add("done");
+          btn.setAttribute("aria-label", "Copied");
+          status.textContent = "Copied install and thanos check";
           setTimeout(() => {
-            btn.textContent = "Copy";
             btn.classList.remove("done");
+            btn.setAttribute("aria-label", "Copy");
+            status.textContent = "";
           }, 1600);
+        } else {
+          status.textContent = "Copy failed. Select the commands and copy them.";
         }
       });
 
       const bar = document.getElementById("topbar");
       const onScroll = () => {
-        if (window.scrollY > 8) {
-          bar.classList.add("stuck");
-        } else {
-          bar.classList.remove("stuck");
-        }
+        bar.classList.toggle("stuck", window.scrollY > 8);
       };
       window.addEventListener("scroll", onScroll, { passive: true });
       onScroll();
+
+      const pages = () => [...document.querySelectorAll("main .sec")];
+      const paging = window.matchMedia("(min-width: 700px) and (min-height: 740px)");
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let lock = false;
+
+      function nearest() {
+        const list = pages();
+        const y = window.scrollY;
+        let best = 0;
+        list.forEach((el, i) => {
+          if (Math.abs(el.offsetTop - y) < Math.abs(list[best].offsetTop - y)) best = i;
+        });
+        return best;
+      }
+
+      function go(to) {
+        const list = pages();
+        const i = Math.max(0, Math.min(list.length - 1, to));
+        if (lock || (i === nearest() && Math.abs(list[i].offsetTop - window.scrollY) < 2)) return;
+        lock = true;
+        list[i].scrollIntoView({ behavior: reduceMotion.matches ? "auto" : "smooth", block: "start" });
+        window.setTimeout(() => {
+          lock = false;
+        }, reduceMotion.matches ? 40 : 680);
+      }
+
+      window.addEventListener(
+        "wheel",
+        (e) => {
+          if (!paging.matches || e.ctrlKey || e.metaKey) return;
+          if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+          e.preventDefault();
+          if (lock || Math.abs(e.deltaY) < 8) return;
+          go(nearest() + (e.deltaY > 0 ? 1 : -1));
+        },
+        { passive: false }
+      );
+
+      window.addEventListener("keydown", (e) => {
+        if (!paging.matches) return;
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (e.target.closest("input, textarea, select, button, a")) return;
+        const next = { ArrowDown: 1, PageDown: 1, " ": 1, ArrowUp: -1, PageUp: -1 };
+        if (e.key === "Home") {
+          e.preventDefault();
+          go(0);
+        } else if (e.key === "End") {
+          e.preventDefault();
+          go(pages().length - 1);
+        } else if (next[e.key]) {
+          e.preventDefault();
+          go(nearest() + next[e.key]);
+        }
+      });
     </script>
   </body>
 </html>

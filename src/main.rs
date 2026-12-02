@@ -38,6 +38,7 @@ struct Cli {
 }
 
 const ABOUT: &str = "Perfectly balanced, as all disks should be.";
+const DOCS: &str = "https://thanos.anubhav.wtf/docs";
 const SUMMARY: &str = "Deletes node_modules and Rust target/ in git checkouts idle for 3+ days.";
 
 /// (usage, description) rows of one help group.
@@ -112,6 +113,7 @@ fn help_text() -> String {
             0
         ))
     );
+    s += &format!("{} {DOCS}\n", ui::bold("Docs:"));
     s
 }
 
@@ -185,6 +187,7 @@ fn main() -> ExitCode {
     let matches = Cli::command()
         .styles(styles())
         .override_help(help_text())
+        .mut_subcommands(|c| c.after_help(format!("Docs: {DOCS}")))
         .get_matches();
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     let Some(cmd) = cli.cmd else {
