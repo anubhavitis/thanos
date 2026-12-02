@@ -103,7 +103,6 @@ pub fn run(cfg: &Config, target: Target, mode: Mode) -> Result<()> {
         }
         _ => {}
     }
-    let before = free_gib();
     if !dry_run {
         for e in entries.iter().filter(|e| e.kind == Kind::Repo) {
             git::prune_worktrees(&e.path);
@@ -121,7 +120,7 @@ pub fn run(cfg: &Config, target: Target, mode: Mode) -> Result<()> {
         scan::analyze_with(&checkouts, cfg.days, &|| bar.inc(), &weighed)
     };
     match mode {
-        Mode::Snap => snap(&reports, before, &target),
+        Mode::Snap => snap(&reports),
         Mode::List => report(&reports, cfg.days),
         Mode::Browse => {
             let gone = browse::run(&reports)?;
@@ -146,14 +145,7 @@ pub fn run(cfg: &Config, target: Target, mode: Mode) -> Result<()> {
                         bytes: g.bytes,
                     });
                 }
-                println!(
-                    "{}snapped {} ({}: {}); free: {before}G -> {}G",
-                    gem_prefix(),
-                    done.dirs(),
-                    ui::size(done.bytes),
-                    done.breakdown(),
-                    free_gib()
-                );
+                println!("{}{}", gem_prefix(), deleted_line(done.bytes));
             }
         }
     }
@@ -220,7 +212,7 @@ fn summary(reports: &[Checkout], days: u64) {
     println!("{}{verdict}", gem_prefix());
 }
 
-fn snap(reports: &[Checkout], before: u64, target: &Target) {
+fn snap(reports: &[Checkout]) {
     let mut done = Tally::default();
     for j in reports
         .iter()
@@ -250,34 +242,9 @@ fn snap(reports: &[Checkout], before: u64, target: &Target) {
             Err(e) => eprintln!("failed to delete {}: {e}", ui::show(&j.path)),
         }
     }
-    let after = free_gib();
-    println!(
-        "{}deleted {} ({}{}); free: {before}G -> {after}G",
-        gem_prefix(),
-        done.dirs(),
-        ui::size(done.bytes),
-        if done.dirs > 0 {
-            format!(": {}", done.breakdown())
-        } else {
-            String::new()
-        }
-    );
+    println!("{}{}", gem_prefix(), deleted_line(done.bytes));
     if done.dirs > 0 {
-        let scope = match target {
-            Target::Only(p) => p
-                .file_name()
-                .map(|n| format!(" in {}", n.to_string_lossy()))
-                .unwrap_or_default(),
-            _ => String::new(),
-        };
-        notify(
-            &format!("Freed {}B{scope}", ui::size(done.bytes)),
-            &format!(
-                "Snapped {} ({}). Free: {before} → {after} GB",
-                done.dirs(),
-                done.breakdown()
-            ),
-        );
+        notify(&deleted_line(done.bytes));
     }
 }
 
@@ -297,23 +264,17 @@ fn stamp() -> String {
         .unwrap_or_default()
 }
 
-/// Free space on / in whole GiB, like `df -g`.
-fn free_gib() -> u64 {
-    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: valid NUL-terminated path and out-pointer.
-    if unsafe { libc::statvfs(c"/".as_ptr(), &mut s) } != 0 {
-        return 0;
+fn deleted_line(bytes: u64) -> String {
+    if bytes == 0 {
+        "Nothing deleted.".to_string()
+    } else {
+        format!("Deleted {}", ui::rounded(bytes))
     }
-    (s.f_bavail as u64 * s.f_frsize) / (1 << 30)
 }
 
-fn notify(subtitle: &str, msg: &str) {
+fn notify(msg: &str) {
     let q = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
-    let script = format!(
-        "display notification \"{}\" with title \"thanos\" subtitle \"{}\"",
-        q(msg),
-        q(subtitle)
-    );
+    let script = format!("display notification \"{}\" with title \"thanos\"", q(msg));
     let ok = Command::new("/usr/bin/osascript")
         .args(["-e", &script])
         .status()

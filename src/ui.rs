@@ -326,9 +326,35 @@ pub fn size(bytes: u64) -> String {
     }
 }
 
+/// Bytes rounded to the nearest MB, or GB from 1 GB up.
+pub fn rounded(bytes: u64) -> String {
+    const MB: u64 = 1024 * 1024;
+    const GB: u64 = 1024 * MB;
+    if bytes >= GB {
+        format!("{} GB", (bytes + GB / 2) / GB)
+    } else {
+        let mb = (bytes + MB / 2) / MB;
+        if mb == 0 && bytes > 0 {
+            "1 MB".to_string()
+        } else {
+            format!("{mb} MB")
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{size, tilde, wrap_to};
+    use super::{rounded, size, tilde, wrap_to};
+
+    #[test]
+    fn rounds_to_nearest() {
+        const MB: u64 = 1024 * 1024;
+        assert_eq!(rounded(4 * MB + MB / 2), "5 MB");
+        assert_eq!(rounded(4 * MB + MB / 3), "4 MB");
+        assert_eq!(rounded(1000), "1 MB");
+        assert_eq!(rounded(1536 * MB), "2 GB");
+        assert_eq!(rounded(1100 * MB), "1 GB");
+    }
 
     #[test]
     fn tildes() {

@@ -66,8 +66,8 @@ Each watched repo or folder gets its own daily job at its own time (local; if th
 2. **If idle, delete:**
    - every `node_modules` (including nested ones in monorepos)
    - every `target/` that sits next to a `Cargo.toml`
-3. Log what was deleted and free disk before → after.
-4. If anything was deleted, show a macOS notification: "Freed N GB · Snapped X dirs".
+3. Log each deleted dir and the total deleted.
+4. If anything was deleted, show a macOS notification: "Deleted N GB".
 
 What's covered:
 
