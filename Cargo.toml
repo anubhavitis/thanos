@@ -1,6 +1,6 @@
 [package]
 name = "thanos"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Deletes node_modules and Rust target/ in git checkouts idle for days (macOS, launchd)"
 repository = "https://github.com/anubhavitis/thanos"
