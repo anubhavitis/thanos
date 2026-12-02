@@ -13,29 +13,123 @@ use std::{
 };
 
 use anyhow::{bail, Result};
-use clap::{Parser, Subcommand};
+use clap::{
+    builder::styling::{AnsiColor, Styles},
+    CommandFactory, FromArgMatches, Parser, Subcommand,
+};
 
 use config::{Config, Entry, Kind, Time, DEFAULT_TIME};
 use snap::Target;
+use ui::Stone;
 
 #[derive(Parser)]
 #[command(
     name = "thanos",
     version,
     about = "Perfectly balanced, as all disks should be.",
-    long_about = "Deletes node_modules and Rust target/ in git checkouts idle for 3+ days (THANOS_DAYS).\nPaths default to the current directory.",
-    arg_required_else_help = true
+    disable_help_subcommand = true
 )]
 struct Cli {
     #[command(subcommand)]
-    cmd: Cmd,
+    cmd: Option<Cmd>,
+}
+
+const ABOUT: &str = "Perfectly balanced, as all disks should be.";
+const SUMMARY: &str = "Deletes node_modules and Rust target/ in git checkouts idle for 3+ days.";
+
+/// (usage, description) rows of one help group.
+type Rows = &'static [(&'static str, &'static str)];
+
+/// Top-level help, grouped by what you're doing.
+const GROUPS: &[(&str, Stone, Rows)] = &[
+    (
+        "Watch",
+        Stone::Space,
+        &[
+            ("add repo|dir [path] [at HH:MM]", "Watch a repo and its worktrees, or every checkout under a folder. Runs daily at HH:MM (default 10:00)"),
+            ("remove <path>", "Stop watching a repo or folder"),
+            ("list", "Watched repos and folders, with times"),
+        ],
+    ),
+    (
+        "Clean",
+        Stone::Reality,
+        &[
+            ("check [path | --all]", "Dry run: is cleanup needed here, or anywhere watched?"),
+            ("snap [path]", "Clean up now: everything watched, or one watched path"),
+        ],
+    ),
+    (
+        "Jobs",
+        Stone::Time,
+        &[
+            ("setup", "Turn on all jobs, walk through permissions, show status"),
+            ("status", "Are jobs on, and can they read your repos?"),
+            ("enable | disable", "Turn all daily jobs on or off (keeps config)"),
+        ],
+    ),
+    (
+        "Info",
+        Stone::Mind,
+        &[
+            ("log [n]", "Last n log lines (default 50)"),
+            ("permissions", "What thanos needs, and whether it has it"),
+            ("uninstall", "Remove all jobs (keeps config and log)"),
+        ],
+    ),
+];
+
+fn help_text() -> String {
+    let col = GROUPS
+        .iter()
+        .flat_map(|(_, _, rows)| rows.iter().map(|(u, _)| u.len()))
+        .max()
+        .unwrap_or(0);
+    let mut s = format!(
+        "{}\n{}\n\n{} thanos <command> [args]\n",
+        ui::bold(ABOUT),
+        ui::wrap(SUMMARY, 0, 0),
+        ui::bold("Usage:")
+    );
+    for (group, stone, rows) in GROUPS {
+        s += &format!("\n{}\n", ui::heading(group, *stone));
+        for (usage, about) in *rows {
+            s += &format!(
+                "  {}  {}\n",
+                ui::bold(&format!("{usage:<col$}")),
+                ui::wrap(about, col + 4, col + 4)
+            );
+        }
+    }
+    s += &format!(
+        "\n{}\n",
+        ui::dim(&ui::wrap(
+            "Paths default to the current directory. thanos <command> --help for details, -V for version.",
+            0,
+            0
+        ))
+    );
+    s
+}
+
+fn styles() -> Styles {
+    if !ui::fancy() {
+        return Styles::plain();
+    }
+    Styles::styled()
+        .header(AnsiColor::Magenta.on_default().bold())
+        .usage(AnsiColor::Magenta.on_default().bold())
+        .literal(AnsiColor::Cyan.on_default())
+        .placeholder(AnsiColor::BrightBlack.on_default())
 }
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Watch a repo (and its worktrees) or every checkout under a folder: add repo|dir [path] [at HH:MM]
+    /// Watch a repo and its worktrees, or every checkout under a folder (daily, default 10:00)
     Add {
+        /// repo or dir
         kind: Kind,
+        /// Path (default: current directory), then optionally: at HH:MM
         #[arg(num_args = 0..=3, value_name = "[path] [at HH:MM]")]
         rest: Vec<String>,
     },
@@ -82,9 +176,17 @@ enum Cmd {
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let matches = Cli::command()
+        .styles(styles())
+        .override_help(help_text())
+        .get_matches();
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    let Some(cmd) = cli.cmd else {
+        print!("{}", help_text());
+        return ExitCode::SUCCESS;
+    };
     let cfg = Config::from_env();
-    match dispatch(&cfg, cli.cmd) {
+    match dispatch(&cfg, cmd) {
         Ok(code) => code,
         Err(e) => {
             eprintln!("thanos: {e:#}");
@@ -172,14 +274,14 @@ fn add(cfg: &Config, kind: Kind, rest: &[String]) -> Result<()> {
         launchd::write_job(cfg, &entry, &exe)?;
         println!(
             "watching {kind} {} {when} (jobs are disabled: thanos enable)",
-            entry.path.display()
+            ui::show(&entry.path)
         );
     } else {
         launchd::schedule(cfg, &entry, &exe)?;
         println!(
             "{} watching {kind} {} {when}",
-            ui::paint("◆", ui::Stone::Space),
-            entry.path.display()
+            ui::paint("◆", Stone::Space),
+            ui::show(&entry.path)
         );
     }
     Ok(())
@@ -189,12 +291,12 @@ fn remove(cfg: &Config, arg: &Path) -> Result<()> {
     let path = real(arg);
     let mut entries = cfg.entries()?;
     if config::find(&entries, &path).is_none() {
-        bail!("not watched: {}", path.display());
+        bail!("not watched: {}", ui::show(&path));
     }
     entries.retain(|e| e.path != path);
     cfg.save(&entries)?;
     launchd::remove(&path);
-    println!("stopped watching {}", path.display());
+    println!("stopped watching {}", ui::show(&path));
     Ok(())
 }
 
@@ -213,7 +315,7 @@ fn list(cfg: &Config) -> Result<()> {
     );
     for e in &entries {
         let state = if launchd::info(&e.path).is_some() {
-            ui::paint(&format!("{:<9}", "enabled"), ui::Stone::Time)
+            ui::paint(&format!("{:<9}", "enabled"), Stone::Time)
         } else {
             ui::dim(&format!("{:<9}", "disabled"))
         };
@@ -221,7 +323,7 @@ fn list(cfg: &Config) -> Result<()> {
             "{:<5} {:<6} {state} {}",
             e.kind.as_str(),
             e.time.to_string(),
-            e.path.display()
+            ui::show(&e.path)
         );
     }
     Ok(())
@@ -237,7 +339,7 @@ fn enable(cfg: &Config) -> Result<()> {
     for e in &entries {
         launchd::schedule(cfg, e, &exe)?;
     }
-    println!("enabled {} job(s)", entries.len());
+    println!("enabled {}", ui::count(entries.len(), "job", "jobs"));
     Ok(())
 }
 
@@ -290,7 +392,13 @@ fn setup(cfg: &Config) -> Result<ExitCode> {
     enable(cfg)?;
     let exe = launchd::stable_exe()?;
     if !doctor::fda_ok(cfg, &exe)? {
-        println!("Opening Full Disk Access: click +, press ⌘⇧G, enter /bin/bash, enable it, then run 'thanos status'");
+        println!(
+            "\n{}",
+            ui::heading("Opening Full Disk Access settings:", Stone::Power)
+        );
+        for step in doctor::FDA_STEPS.lines() {
+            println!("  {}", ui::wrap(step, 2, 5));
+        }
         let _ = Command::new("/usr/bin/open").arg(doctor::FDA_PANE).status();
     }
     println!();
@@ -326,10 +434,10 @@ fn uninstall(cfg: &Config) -> Result<()> {
         launchd::remove(&e.path);
     }
     println!(
-        "removed {} job(s); kept {} and {}. Finish with: brew uninstall thanos",
-        entries.len(),
-        cfg.dir.display(),
-        cfg.log_file().display()
+        "removed {}; kept {} and {}. Finish with: brew uninstall thanos",
+        ui::count(entries.len(), "job", "jobs"),
+        ui::show(&cfg.dir),
+        ui::show(&cfg.log_file())
     );
     Ok(())
 }

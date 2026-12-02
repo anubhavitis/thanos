@@ -1,7 +1,9 @@
-//! Terminal styling. Everything degrades to plain text when stdout isn't a TTY or NO_COLOR is set.
+//! Terminal styling. Colour needs a TTY and no NO_COLOR; `~/` paths and wrapping need a TTY,
+//! so logs keep full, unwrapped lines.
 
 use std::{
     io::{IsTerminal, Write},
+    path::Path,
     sync::OnceLock,
     thread,
     time::Duration,
@@ -43,11 +45,80 @@ impl Stone {
     }
 }
 
+pub fn tty() -> bool {
+    static TTY: OnceLock<bool> = OnceLock::new();
+    *TTY.get_or_init(|| std::io::stdout().is_terminal())
+}
+
 pub fn fancy() -> bool {
     static FANCY: OnceLock<bool> = OnceLock::new();
-    *FANCY.get_or_init(|| {
-        std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty())
-    })
+    *FANCY.get_or_init(|| tty() && std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty()))
+}
+
+/// Path for display: `~/…` on a TTY, full path otherwise.
+pub fn show(p: &Path) -> String {
+    let s = p.display().to_string();
+    if !tty() {
+        return s;
+    }
+    tilde(&s, &crate::config::home().to_string_lossy())
+}
+
+fn tilde(s: &str, home: &str) -> String {
+    match s.strip_prefix(home.trim_end_matches('/')) {
+        Some(rest)
+            if !home.is_empty() && home != "/" && (rest.is_empty() || rest.starts_with('/')) =>
+        {
+            format!("~{rest}")
+        }
+        _ => s.to_string(),
+    }
+}
+
+/// Word-wraps plain `text` to the terminal; the first line starts at column `first`,
+/// later lines are indented to `indent`. No-op off a TTY.
+pub fn wrap(text: &str, first: usize, indent: usize) -> String {
+    if !tty() {
+        return text.to_string();
+    }
+    wrap_to(text, term_width(), first, indent)
+}
+
+fn wrap_to(text: &str, width: usize, first: usize, indent: usize) -> String {
+    let mut out = String::new();
+    let mut col = first;
+    let mut line_start = true;
+    for word in text.split(' ').filter(|w| !w.is_empty()) {
+        let len = word.chars().count();
+        if !line_start && col + 1 + len > width {
+            out.push('\n');
+            out.push_str(&" ".repeat(indent));
+            col = indent;
+            line_start = true;
+        }
+        if !line_start {
+            out.push(' ');
+            col += 1;
+        }
+        out.push_str(word);
+        col += len;
+        line_start = false;
+    }
+    out
+}
+
+/// "1 dir", "2 dirs".
+pub fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// Bold, coloured section heading.
+pub fn heading(text: &str, stone: Stone) -> String {
+    if !fancy() {
+        return text.to_string();
+    }
+    let (r, g, b) = stone.rgb();
+    text.truecolor(r, g, b).bold().to_string()
 }
 
 pub fn paint(text: &str, stone: Stone) -> String {
@@ -83,13 +154,20 @@ pub fn gems() -> String {
 }
 
 pub fn ok(msg: &str) {
-    println!("  {} {msg}", paint("✓", Stone::Time));
+    println!("  {} {}", paint("✓", Stone::Time), wrap(msg, 4, 4));
 }
 
+/// A failed check. `fix` is one line, or several lines printed as steps.
 pub fn bad(msg: &str, fix: Option<&str>) {
-    println!("  {} {msg}", paint("✗", Stone::Reality));
-    if let Some(f) = fix {
-        println!("      → {f}");
+    println!("  {} {}", paint("✗", Stone::Reality), wrap(msg, 4, 4));
+    let Some(f) = fix else { return };
+    let lines: Vec<&str> = f.lines().collect();
+    if let [one] = lines.as_slice() {
+        println!("    {} {}", paint("→", Stone::Mind), wrap(one, 6, 6));
+    } else {
+        for l in lines {
+            println!("    {}", wrap(l, 4, 7));
+        }
     }
 }
 
@@ -196,7 +274,22 @@ pub fn size(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::size;
+    use super::{size, tilde, wrap_to};
+
+    #[test]
+    fn tildes() {
+        assert_eq!(tilde("/Users/a/x", "/Users/a"), "~/x");
+        assert_eq!(tilde("/Users/a", "/Users/a/"), "~");
+        assert_eq!(tilde("/Users/ab/x", "/Users/a"), "/Users/ab/x");
+        assert_eq!(tilde("/x", "/"), "/x");
+    }
+
+    #[test]
+    fn wraps() {
+        assert_eq!(wrap_to("aa bb cc", 7, 0, 2), "aa bb\n  cc");
+        assert_eq!(wrap_to("aa bb", 80, 4, 4), "aa bb");
+        assert_eq!(wrap_to("longword x", 4, 2, 2), "longword\n  x");
+    }
 
     #[test]
     fn sizes() {

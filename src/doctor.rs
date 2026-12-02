@@ -13,13 +13,16 @@ use anyhow::Result;
 use crate::{
     config::{home, Config, Kind},
     git, launchd, scan,
-    ui::{self, Spinner},
+    ui::{self, Spinner, Stone},
 };
 
 pub const FDA_PANE: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
-const FDA_FIX: &str =
-    "System Settings → Privacy & Security → Full Disk Access → + → ⌘⇧G /bin/bash  (thanos setup opens it)";
+/// Steps to grant Full Disk Access to /bin/bash.
+pub const FDA_STEPS: &str =
+    "1. Open System Settings → Privacy & Security → Full Disk Access (thanos setup opens it)
+2. Click +, press ⌘⇧G, type /bin/bash, press Enter, then Open
+3. Turn /bin/bash on, then run: thanos status";
 
 /// Old bash install (pre-Rust).
 pub fn legacy_paths() -> [PathBuf; 2] {
@@ -121,7 +124,8 @@ fn access_line(cfg: &Config, exe: &Path) -> Result<bool> {
     Ok(match check_access(cfg, exe)? {
         Access::Ok(n) => {
             ui::ok(&format!(
-                "Full Disk Access (/bin/bash): background job can read all {n} watched paths"
+                "Full Disk Access (/bin/bash): background job can read {}",
+                ui::count(n, "watched path", "watched paths")
             ));
             true
         }
@@ -130,9 +134,9 @@ fn access_line(cfg: &Config, exe: &Path) -> Result<bool> {
                 &format!(
                     "Full Disk Access (/bin/bash): background job blocked on {} path(s), e.g. {}",
                     d.len(),
-                    d[0].display()
+                    ui::show(&d[0])
                 ),
-                Some(FDA_FIX),
+                Some(FDA_STEPS),
             );
             false
         }
@@ -159,11 +163,11 @@ pub fn status(cfg: &Config, exe: &Path) -> Result<usize> {
         }
     };
 
-    println!("{}", ui::bold("Install"));
+    println!("{}", ui::heading("Install", Stone::Space));
     ui::ok(&format!(
         "thanos {}: {}",
         env!("CARGO_PKG_VERSION"),
-        exe.display()
+        ui::show(exe)
     ));
     if legacy_present() {
         ui::bad(
@@ -173,7 +177,7 @@ pub fn status(cfg: &Config, exe: &Path) -> Result<usize> {
         check(false);
     }
 
-    println!("{}", ui::bold("Watching"));
+    println!("\n{}", ui::heading("Watching", Stone::Time));
     let entries = cfg.entries()?;
     if entries.is_empty() {
         ui::bad(
@@ -186,14 +190,18 @@ pub fn status(cfg: &Config, exe: &Path) -> Result<usize> {
         check(entry_status(e, exe));
     }
 
-    println!("{}", ui::bold("Permissions"));
+    println!("\n{}", ui::heading("Permissions", Stone::Power));
     check(access_line(cfg, exe)?);
 
     println!();
     if fails == 0 {
-        println!("{}All good.", gem_prefix());
+        println!("{}{}", gem_prefix(), ui::paint("All good.", Stone::Time));
     } else {
-        println!("{fails} problem(s).");
+        println!(
+            "{} {}",
+            ui::paint("✗", Stone::Reality),
+            ui::heading(&ui::count(fails, "problem", "problems"), Stone::Reality)
+        );
     }
     Ok(fails)
 }
@@ -207,8 +215,8 @@ fn gem_prefix() -> String {
 }
 
 fn entry_status(e: &crate::config::Entry, exe: &Path) -> bool {
-    let what = format!("{} {}", e.kind, e.path.display());
-    let fix_remove = format!("thanos remove {}", e.path.display());
+    let what = format!("{} {}", e.kind, ui::show(&e.path));
+    let fix_remove = format!("thanos remove {}", ui::show(&e.path));
     let valid = match e.kind {
         Kind::Repo => git::is_checkout(&e.path),
         Kind::Dir => e.path.is_dir(),
@@ -271,19 +279,25 @@ pub fn tz() -> String {
 
 pub fn permissions(cfg: &Config, exe: &Path) -> Result<()> {
     let rows = [
-        ("Full Disk Access: /bin/bash", "only if a repo/worktree is under ~/Documents, ~/Desktop, ~/Downloads or iCloud;"),
-        ("", "jobs run thanos via /bin/bash, and can't read those folders without it. Grant: thanos setup"),
+        ("Full Disk Access: /bin/bash", "only if a repo/worktree is under ~/Documents, ~/Desktop, ~/Downloads or iCloud; jobs run thanos via /bin/bash, and can't read those folders without it. Grant: thanos setup"),
         ("Write ~/Library/LaunchAgents", "user-owned, no prompt; one job per watched path"),
         ("Write ~/.config/thanos", "user-owned, no prompt; watched repos/dirs and times"),
         ("Write ~/Library/Logs/thanos.log", "user-owned, no prompt; job log"),
         ("Notifications: Script Editor", "System Settings → Notifications → Script Editor (if you see none)"),
         ("Delete node_modules, target/", "your own files in idle checkouts; no prompt"),
     ];
-    println!("Permissions thanos needs:\n");
+    println!(
+        "{}\n",
+        ui::heading("Permissions thanos needs", Stone::Power)
+    );
     for (what, why) in rows {
-        println!("  {what:<36} {why}");
+        println!(
+            "  {} {}",
+            ui::bold(&format!("{what:<32}")),
+            ui::wrap(why, 35, 35)
+        );
     }
-    println!("\nStatus:");
+    println!("\n{}", ui::heading("Status", Stone::Time));
     access_line(cfg, exe)?;
     Ok(())
 }

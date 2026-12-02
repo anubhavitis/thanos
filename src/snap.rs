@@ -36,11 +36,16 @@ impl Tally {
     }
 
     fn breakdown(&self) -> String {
-        format!(
-            "target {}, node_modules {}",
-            ui::size(self.target),
-            ui::size(self.node)
-        )
+        [("target", self.target), ("node_modules", self.node)]
+            .iter()
+            .filter(|(_, b)| *b > 0)
+            .map(|(k, b)| format!("{k} {}", ui::size(*b)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    fn dirs(&self) -> String {
+        ui::count(self.dirs, "dir", "dirs")
     }
 }
 
@@ -68,10 +73,12 @@ fn select(cfg: &Config, target: &Target) -> Result<Vec<Entry>> {
 pub fn run(cfg: &Config, target: Target, dry_run: bool) -> Result<()> {
     let entries = select(cfg, &target)?;
     match (&target, dry_run) {
-        (Target::Scan(kind, path), true) => println!("Checking {kind} {}\n", path.display()),
+        (Target::Scan(kind, path), true) => {
+            println!("Checking {kind} {}\n", ui::bold(&ui::show(path)))
+        }
         (_, false) => {
             let only = match &target {
-                Target::Only(p) => format!(" {}", p.display()),
+                Target::Only(p) => format!(" {}", ui::show(p)),
                 _ => String::new(),
             };
             println!("=== {}{only} ===", stamp());
@@ -89,7 +96,10 @@ pub fn run(cfg: &Config, target: Target, dry_run: bool) -> Result<()> {
         scan::checkouts_of(&entries)
     };
     let reports = {
-        let _s = Spinner::start(format!("weighing {} checkout(s)…", checkouts.len()));
+        let _s = Spinner::start(format!(
+            "weighing {}…",
+            ui::count(checkouts.len(), "checkout", "checkouts")
+        ));
         scan::analyze(&checkouts, cfg.days)
     };
     if dry_run {
@@ -118,24 +128,30 @@ fn report(reports: &[Checkout], days: u64) {
                 "  {label} {:>6}  {:<12}  {}",
                 ui::size(j.bytes),
                 j.kind.name(),
-                j.path.display()
+                ui::show(&j.path)
             );
         }
     }
-    println!();
-    println!(
-        "Stale  (idle >{days}d): {} dirs, {} reclaimable ({})",
-        stale.dirs,
-        ui::size(stale.bytes),
-        stale.breakdown()
-    );
-    println!(
-        "Active (<{days}d):      {} dirs, {} kept",
-        active.dirs,
-        ui::size(active.bytes)
-    );
+    if !reports.iter().all(|c| c.junk.is_empty()) {
+        println!();
+    }
+    if stale.dirs > 0 {
+        println!(
+            "Stale  (idle >{days}d): {}, {} reclaimable ({})",
+            stale.dirs(),
+            ui::size(stale.bytes),
+            stale.breakdown()
+        );
+    }
+    if active.dirs > 0 {
+        println!(
+            "Active (<{days}d):      {}, {} kept",
+            active.dirs(),
+            ui::size(active.bytes)
+        );
+    }
     let verdict = if stale.dirs == 0 {
-        ui::paint("No cleanup required.", Stone::Time)
+        ui::paint("Nothing to clean.", Stone::Time)
     } else {
         ui::paint("Cleanup required.", Stone::Soul)
     };
@@ -150,35 +166,39 @@ fn snap(reports: &[Checkout], before: u64, target: &Target) {
         .flat_map(|c| &c.junk)
     {
         let res = {
-            let _s = Spinner::start(format!("snapping {}", j.path.display()));
+            let _s = Spinner::start(format!("snapping {}", ui::show(&j.path)));
             fs::remove_dir_all(&j.path)
         };
         match res {
             Ok(()) => {
-                let line = format!("rm {} ({})", j.path.display(), ui::size(j.bytes));
+                let line = format!("rm {} ({})", ui::show(&j.path), ui::size(j.bytes));
                 if ui::fancy() {
                     ui::dust(&line);
                     println!(
                         "  {} {}  {}",
                         ui::paint("◆", Stone::Power),
                         ui::dim(&format!("{:>6}", ui::size(j.bytes))),
-                        j.path.display()
+                        ui::show(&j.path)
                     );
                 } else {
                     println!("{line}");
                 }
                 done.add(j);
             }
-            Err(e) => eprintln!("failed to delete {}: {e}", j.path.display()),
+            Err(e) => eprintln!("failed to delete {}: {e}", ui::show(&j.path)),
         }
     }
     let after = free_gib();
     println!(
-        "{}deleted {} dirs ({}: {}); free: {before}G -> {after}G",
+        "{}deleted {} ({}{}); free: {before}G -> {after}G",
         gem_prefix(),
-        done.dirs,
+        done.dirs(),
         ui::size(done.bytes),
-        done.breakdown()
+        if done.dirs > 0 {
+            format!(": {}", done.breakdown())
+        } else {
+            String::new()
+        }
     );
     if done.dirs > 0 {
         let scope = match target {
@@ -191,8 +211,8 @@ fn snap(reports: &[Checkout], before: u64, target: &Target) {
         notify(
             &format!("Freed {}B{scope}", ui::size(done.bytes)),
             &format!(
-                "Snapped {} dirs ({}). Free: {before} → {after} GB",
-                done.dirs,
+                "Snapped {} ({}). Free: {before} → {after} GB",
+                done.dirs(),
                 done.breakdown()
             ),
         );
