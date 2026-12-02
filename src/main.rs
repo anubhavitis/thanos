@@ -77,7 +77,7 @@ const GROUPS: &[(&str, Stone, Rows)] = &[
         &[
             ("log [n]", "Last n log lines (default 50)"),
             ("permissions", "What thanos needs, and whether it has it"),
-            ("uninstall", "Remove all jobs, config, log, and the brew package"),
+            ("uninstall", "Remove all jobs, config, log, the brew package and tap"),
         ],
     ),
 ];
@@ -166,7 +166,7 @@ enum Cmd {
     },
     /// Required permissions and their status
     Permissions,
-    /// Remove all jobs, config, log, and the brew package
+    /// Remove all jobs, config, log, the brew package and tap
     Uninstall,
     /// Job entry point
     #[command(hide = true)]
@@ -466,9 +466,17 @@ fn uninstall(cfg: &Config) -> Result<()> {
     if !ok {
         bail!("brew uninstall failed; run: brew uninstall {BREW_FORMULA}");
     }
+    let ok = Command::new(&brew)
+        .args(["untap", BREW_TAP])
+        .status()
+        .is_ok_and(|s| s.success());
+    if !ok {
+        bail!("brew untap failed; run: brew untap {BREW_TAP}");
+    }
     Ok(())
 }
 
+const BREW_TAP: &str = "anubhavitis/thanos";
 const BREW_FORMULA: &str = "anubhavitis/thanos/thanos";
 
 /// Deletes a file or folder; false if it wasn't there.

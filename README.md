@@ -39,8 +39,7 @@ Jobs keep working across upgrades: they run Homebrew's stable `bin/thanos` link.
 ### Uninstall
 
 ```sh
-thanos uninstall          # removes jobs, config, log, and runs brew uninstall
-brew untap anubhavitis/thanos
+thanos uninstall          # removes jobs, config, log, the brew package and tap
 ```
 
 ## Quick start
@@ -95,7 +94,7 @@ Never touched: non-git folders, source files, branches, `target/` folders that a
 | | `thanos enable` / `thanos disable` | Turn all jobs on / off (config kept) |
 | Info | `thanos log [n]` | Last n log lines (default 50) |
 | | `thanos permissions` | Required permissions and their status |
-| | `thanos uninstall` | Remove all jobs, config, log, and the brew package |
+| | `thanos uninstall` | Remove all jobs, config, log, the brew package and tap |
 
 `[path]` defaults to the current directory. Idle threshold: 3 days. Override for a manual run with `THANOS_DAYS=7 thanos snap`.
 
