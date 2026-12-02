@@ -88,7 +88,7 @@ pub fn wrap(text: &str, first: usize, indent: usize) -> String {
     wrap_to(text, term_width(), first, indent)
 }
 
-fn wrap_to(text: &str, width: usize, first: usize, indent: usize) -> String {
+pub fn wrap_to(text: &str, width: usize, first: usize, indent: usize) -> String {
     let mut out = String::new();
     let mut col = first;
     let mut line_start = true;

@@ -3,6 +3,7 @@
 use std::{
     collections::BTreeSet,
     fs,
+    io::IsTerminal,
     path::{Path, PathBuf},
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -52,6 +53,12 @@ fn probe_paths(cfg: &Config) -> Result<Vec<PathBuf>> {
 }
 
 pub fn check_access(cfg: &Config, exe: &Path) -> Result<Access> {
+    let _s = Spinner::start("probing background access…");
+    probe(cfg, exe)
+}
+
+/// `check_access` without the spinner (for raw-mode screens).
+pub fn probe(cfg: &Config, exe: &Path) -> Result<Access> {
     let paths = probe_paths(cfg)?;
     if paths.is_empty() {
         return Ok(Access::Nothing);
@@ -62,10 +69,8 @@ pub fn check_access(cfg: &Config, exe: &Path) -> Result<Access> {
     let list: String = paths.iter().map(|p| format!("{}\n", p.display())).collect();
     fs::write(dir.join("paths"), list)?;
 
-    let result = {
-        let _s = Spinner::start("probing background access…");
-        launchd::run_probe(exe, &dir).map(|()| wait_for(&dir.join("done"), Duration::from_secs(10)))
-    };
+    let result = launchd::run_probe(exe, &dir)
+        .map(|()| wait_for(&dir.join("done"), Duration::from_secs(10)));
     launchd::stop_probe();
     let access = match result {
         Ok(true) => {
@@ -278,6 +283,9 @@ pub fn tz() -> String {
 }
 
 pub fn permissions(cfg: &Config, exe: &Path) -> Result<()> {
+    if ui::tty() && std::io::stdin().is_terminal() {
+        return crate::perms::run(cfg, exe);
+    }
     let rows = [
         ("Full Disk Access: /bin/bash", "only if a repo/worktree is under ~/Documents, ~/Desktop, ~/Downloads or iCloud; jobs run thanos via /bin/bash, and can't read those folders without it. Grant: thanos setup"),
         ("Write ~/Library/LaunchAgents", "user-owned, no prompt; one job per watched path"),

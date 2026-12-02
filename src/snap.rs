@@ -243,8 +243,8 @@ fn snap(reports: &[Checkout]) {
         }
     }
     println!("{}{}", gem_prefix(), deleted_line(done.bytes));
-    if done.dirs > 0 {
-        notify(&deleted_line(done.bytes));
+    if done.dirs > 0 && !notify(&deleted_line(done.bytes)) {
+        println!("notification failed");
     }
 }
 
@@ -272,14 +272,12 @@ fn deleted_line(bytes: u64) -> String {
     }
 }
 
-fn notify(msg: &str) {
+/// Sends a macOS notification; false if osascript failed.
+pub fn notify(msg: &str) -> bool {
     let q = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
     let script = format!("display notification \"{}\" with title \"thanos\"", q(msg));
-    let ok = Command::new("/usr/bin/osascript")
+    Command::new("/usr/bin/osascript")
         .args(["-e", &script])
         .status()
-        .is_ok_and(|s| s.success());
-    if !ok {
-        println!("notification failed");
-    }
+        .is_ok_and(|s| s.success())
 }

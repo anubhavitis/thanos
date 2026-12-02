@@ -516,7 +516,7 @@ fn tail(s: &str, max: usize) -> String {
     format!("…{keep}")
 }
 
-fn clip(s: &str, max: usize) -> String {
+pub(crate) fn clip(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
 }
 
@@ -586,14 +586,14 @@ fn remove_counting(root: &Path, freed: &AtomicU64, stop: &AtomicBool) -> io::Res
 }
 
 /// (columns, rows); 80x24 if unknown.
-fn term_size() -> (usize, usize) {
+pub(crate) fn term_size() -> (usize, usize) {
     match terminal::size() {
         Ok((w, h)) => (w as usize, h as usize),
         Err(_) => (80, 24),
     }
 }
 
-fn next_key() -> Result<Option<KeyEvent>> {
+pub(crate) fn next_key() -> Result<Option<KeyEvent>> {
     Ok(match event::read()? {
         Event::Key(k) if k.kind == KeyEventKind::Press => Some(k),
         _ => None,
@@ -601,14 +601,14 @@ fn next_key() -> Result<Option<KeyEvent>> {
 }
 
 /// A fixed-height region under the prompt, redrawn in place. Raw mode while alive.
-struct Screen {
+pub(crate) struct Screen {
     out: Stdout,
     height: usize,
     drawn: bool,
 }
 
 impl Screen {
-    fn new(height: usize) -> Result<Screen> {
+    pub(crate) fn new(height: usize) -> Result<Screen> {
         terminal::enable_raw_mode()?;
         let mut out = io::stdout();
         queue!(out, Hide)?;
@@ -627,7 +627,7 @@ impl Screen {
         Ok(())
     }
 
-    fn draw(&mut self, lines: &[String]) -> Result<()> {
+    pub(crate) fn draw(&mut self, lines: &[String]) -> Result<()> {
         self.home()?;
         for (i, l) in lines.iter().enumerate() {
             queue!(self.out, Clear(ClearType::CurrentLine))?;
@@ -641,7 +641,7 @@ impl Screen {
         Ok(())
     }
 
-    fn clear(&mut self) -> Result<()> {
+    pub(crate) fn clear(&mut self) -> Result<()> {
         self.home()?;
         queue!(self.out, Clear(ClearType::FromCursorDown))?;
         self.drawn = false;

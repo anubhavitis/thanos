@@ -3,6 +3,7 @@ mod config;
 mod doctor;
 mod git;
 mod launchd;
+mod perms;
 mod scan;
 mod snap;
 mod ui;
