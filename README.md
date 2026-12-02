@@ -12,24 +12,20 @@ Dependency and build folders pile up fast: every git worktree gets its own `node
 
 ## Install
 
-1. **Prerequisites** (skip what you already have):
-   ```sh
-   xcode-select --install   # provides /usr/bin/git
-   ```
-   Homebrew: see [brew.sh](https://brew.sh).
+Needs [Homebrew](https://brew.sh).
 
-2. **Install thanos** from its tap:
+1. **Install thanos** from its tap:
    ```sh
    brew install anubhavitis/thanos/thanos
    ```
    This adds the `anubhavitis/thanos` tap and installs a prebuilt Apple Silicon binary.
 
-3. **Check it works:**
+2. **Check it works:**
    ```sh
    thanos --version
    ```
 
-4. **Watch something and turn on the daily jobs:**
+3. **Watch something and turn on the daily jobs:**
    ```sh
    thanos add repo ~/code/my-app     # or: thanos add dir ~/code
    thanos setup
