@@ -12,11 +12,45 @@ Dependency and build folders pile up fast: every git worktree gets its own `node
 
 ## Install
 
+1. **Prerequisites** (skip what you already have):
+   ```sh
+   xcode-select --install   # provides /usr/bin/git
+   ```
+   Homebrew: see [brew.sh](https://brew.sh).
+
+2. **Install thanos** from its tap:
+   ```sh
+   brew install anubhavitis/thanos/thanos
+   ```
+   This adds the `anubhavitis/thanos` tap and installs a prebuilt Apple Silicon binary.
+
+3. **Check it works:**
+   ```sh
+   thanos --version
+   ```
+
+4. **Watch something and turn on the daily jobs:**
+   ```sh
+   thanos add repo ~/code/my-app     # or: thanos add dir ~/code
+   thanos setup
+   ```
+   If a watched path is under `~/Documents`, `~/Desktop`, `~/Downloads` or iCloud, `thanos setup` opens Full Disk Access settings; add `/bin/bash` there (see [macOS privacy](#macos-privacy)), then run `thanos status`.
+
+### Upgrade
+
 ```sh
-brew install anubhavitis/thanos/thanos
+brew update && brew upgrade thanos
 ```
 
-Upgrade with `brew upgrade thanos`. Jobs keep working across upgrades: they run Homebrew's stable `bin/thanos` link.
+Jobs keep working across upgrades: they run Homebrew's stable `bin/thanos` link.
+
+### Uninstall
+
+```sh
+thanos uninstall          # removes the daily jobs (keeps config and log)
+brew uninstall thanos
+brew untap anubhavitis/thanos
+```
 
 ## Quick start
 
