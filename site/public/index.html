@@ -544,9 +544,10 @@
           <span class="fix" translate="no">thanos check</span> shows what you can delete.
         </h1>
         <p class="lede">
-          Run it where your projects live. It lists <code class="i" translate="no">node_modules</code> and
-          Rust <code class="i" translate="no">target/</code> that have sat idle for 3&nbsp;days, and leaves
-          the checkouts you are using.
+          Run it where your projects live. It lists <code class="i" translate="no">node_modules</code>,
+          Rust <code class="i" translate="no">target/</code>, and <code class="i" translate="no">.next</code>
+          that have sat idle for 3&nbsp;days, plus outdated <code class="i" translate="no">next-darwin</code>
+          packages — and leaves the checkouts you are using.
         </p>
 
         <div class="install">
@@ -595,7 +596,9 @@
             <ul>
               <li><code class="i" translate="no">node_modules</code>, including nested ones</li>
               <li><code class="i" translate="no">target/</code> next to a <code class="i" translate="no">Cargo.toml</code></li>
-              <li>Only inside a git checkout, and only when it is stale</li>
+              <li><code class="i" translate="no">.next</code> next to a <code class="i" translate="no">package.json</code></li>
+              <li>Outdated <code class="i" translate="no">next-darwin</code> packages in <code class="i" translate="no">~/Library/Caches/next-swc</code></li>
+              <li>Repo dirs only inside a git checkout, and only when it is stale</li>
             </ul>
           </div>
           <div>
@@ -605,6 +608,8 @@
               <li>Branches and other git data</li>
               <li>Folders that are not a checkout</li>
               <li><code class="i" translate="no">target/</code> with no <code class="i" translate="no">Cargo.toml</code> beside it</li>
+              <li><code class="i" translate="no">.next</code> with no <code class="i" translate="no">package.json</code> beside it</li>
+              <li>The newest version of each <code class="i" translate="no">next-darwin</code> package</li>
             </ul>
           </div>
         </div>

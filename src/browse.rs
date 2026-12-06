@@ -292,7 +292,7 @@ impl Browser {
 
     fn snap(&mut self, tree: &mut Tree, n: usize) -> Result<()> {
         if !tree.nodes[n].stale {
-            self.status = ui::paint("only stale dirs can be snapped", Stone::Soul);
+            self.status = ui::paint("only stale items can be snapped", Stone::Soul);
             return Ok(());
         }
         let mut leaves = Vec::new();
@@ -300,7 +300,7 @@ impl Browser {
         let bytes: u64 = leaves.iter().map(|&l| tree.nodes[l].own).sum();
         let ask = format!(
             "snap {}, {}? y/N",
-            ui::count(leaves.len(), "dir", "dirs"),
+            ui::count(leaves.len(), "item", "items"),
             ui::size(bytes)
         );
         self.render(tree, Some(&ui::paint(&ask, Stone::Reality)))?;
@@ -340,7 +340,7 @@ impl Browser {
         self.status = ui::paint(
             &format!(
                 "◆ snapped {} ({}){note}",
-                ui::count(done, "dir", "dirs"),
+                ui::count(done, "item", "items"),
                 ui::size(freed)
             ),
             Stone::Power,
@@ -496,7 +496,7 @@ fn row(tree: &Tree, parent: usize, r: usize, selected: bool, width: usize) -> St
     let fixed = 2 + 6 + 1 + 6 + 2;
     let text = if Tree::is_state(r) {
         let what = if n.stale { "reclaimable" } else { "kept" };
-        format!("{} {what}", ui::count(n.dirs, "dir", "dirs"))
+        format!("{} {what}", ui::count(n.dirs, "item", "items"))
     } else {
         let open = if n.kind.is_none() { " ›" } else { "" };
         let room = width.saturating_sub(fixed + open.len());
@@ -746,6 +746,13 @@ mod tests {
         remove_counting(&root, &freed, &AtomicBool::new(false)).unwrap();
         assert!(!root.exists());
         assert!(freed.load(Ordering::Relaxed) >= 64 * 1024);
+
+        let tgz = dir.path().join("swc-darwin-arm64-14.2.5.tgz");
+        fs::write(&tgz, vec![2u8; 64 * 1024]).unwrap();
+        let freed_file = AtomicU64::new(0);
+        remove_counting(&tgz, &freed_file, &AtomicBool::new(false)).unwrap();
+        assert!(!tgz.exists());
+        assert!(freed_file.load(Ordering::Relaxed) >= 64 * 1024);
     }
 
     #[test]

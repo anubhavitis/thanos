@@ -5,16 +5,17 @@
 Each watched repo or folder gets its own daily launchd job at its own time (local; if the Mac was asleep, the job runs on wake). For every git checkout it covers:
 
 1. **Is it idle?** No git activity (commits, checkouts, staging) and no file changed for 3 days. If not idle, nothing is touched.
-2. **If idle, delete** every `node_modules` (including nested ones) and every `target/` next to a `Cargo.toml`.
-3. Log each deleted dir and the total.
-4. If anything was deleted, show a notification: "Deleted N GB".
+2. **If idle, delete** every `node_modules` (including nested ones), every `target/` next to a `Cargo.toml`, and every `.next` next to a `package.json`.
+3. **Outdated `next-darwin` packages:** In `~/Library/Caches/next-swc`, keep the newest version of each `next-darwin` / `swc-darwin` package family and delete older versions.
+4. Log each deleted item and the total.
+5. If anything was deleted, show a notification: "Deleted N GB".
 
 | Watch | Covers |
 |---|---|
 | `repo <path>` | The repo and all its git worktrees, wherever they live |
 | `dir <path>` | Every git checkout under the folder (up to 8 levels deep) |
 
-Never touched: non-git folders, source files, branches, `target/` folders that aren't Rust builds. A worktree nested inside another checkout is judged on its own activity.
+Never touched: non-git folders, source files, branches, `target/` folders that aren't Rust builds, `.next` folders without a sibling `package.json`, and the newest version of each `next-darwin` package. A worktree nested inside another checkout is judged on its own activity.
 
 ## Commands
 
@@ -42,12 +43,12 @@ Idle threshold: 3 days. Override for a manual run: `THANOS_DAYS=7 thanos snap`.
 
 ```
 thanos check
-▸ stale     42G  38 dirs reclaimable
-  active   101G  16 dirs kept
+▸ stale     42G  38 items reclaimable
+  active   101G  16 items kept
 ↑↓ move  ⏎/→ open  ← back  d snap  q quit
 ```
 
-- Enter drills into folders (biggest first), down to each `target/` and `node_modules`.
+- Enter drills into folders (biggest first), down to each `target/`, `node_modules`, `.next`, and outdated `next-darwin` package.
 - `d` snaps the selected stale row after a `y/N` confirm. Active rows can't be snapped.
 - `q` during a snap stops after the current file.
 

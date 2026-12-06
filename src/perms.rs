@@ -85,8 +85,8 @@ fn perms(cfg: &Config) -> Vec<Perm> {
             Status::Unknown,
         ),
         row(
-            "Delete node_modules, target/".into(),
-            "Your own files in idle checkouts. No prompt.",
+            "Delete build & next-swc caches".into(),
+            "node_modules, target/, .next in idle checkouts and outdated next-darwin packages in ~/Library/Caches/next-swc. No prompt.",
             Grant::Nothing,
             Status::Granted,
         ),

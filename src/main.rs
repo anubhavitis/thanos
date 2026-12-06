@@ -39,7 +39,7 @@ struct Cli {
 
 const ABOUT: &str = "Perfectly balanced, as all disks should be.";
 const DOCS: &str = "https://thanos.anubhav.wtf/docs";
-const SUMMARY: &str = "Deletes node_modules and Rust target/ in git checkouts idle for 3+ days.";
+const SUMMARY: &str = "Deletes node_modules, Rust target/, and .next in git checkouts idle for 3+ days, plus outdated next-darwin packages.";
 
 /// (usage, description) rows of one help group.
 type Rows = &'static [(&'static str, &'static str)];

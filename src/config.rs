@@ -120,6 +120,7 @@ pub fn home() -> PathBuf {
 pub struct Config {
     pub dir: PathBuf,
     pub days: u64,
+    pub next_swc_dir: PathBuf,
 }
 
 impl Config {
@@ -131,7 +132,16 @@ impl Config {
             .ok()
             .and_then(|d| d.parse().ok())
             .unwrap_or(3);
-        Config { dir, days }
+        let next_swc_dir = std::env::var_os("THANOS_NEXT_SWC_DIR")
+            .filter(|v| !v.is_empty())
+            .or_else(|| std::env::var_os("NEXT_SWC_PATH").filter(|v| !v.is_empty()))
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home().join("Library/Caches/next-swc"));
+        Config {
+            dir,
+            days,
+            next_swc_dir,
+        }
     }
 
     pub fn watch_file(&self) -> PathBuf {

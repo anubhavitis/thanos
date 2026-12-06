@@ -36,33 +36,42 @@ pub enum Target {
 
 #[derive(Default)]
 struct Tally {
-    dirs: usize,
+    items: usize,
     bytes: u64,
     target: u64,
     node: u64,
+    next: u64,
+    next_darwin: u64,
 }
 
 impl Tally {
     fn add(&mut self, j: &Junk) {
-        self.dirs += 1;
+        self.items += 1;
         self.bytes += j.bytes;
         match j.kind {
             JunkKind::Target => self.target += j.bytes,
             JunkKind::NodeModules => self.node += j.bytes,
+            JunkKind::Next => self.next += j.bytes,
+            JunkKind::NextDarwin => self.next_darwin += j.bytes,
         }
     }
 
     fn breakdown(&self) -> String {
-        [("target", self.target), ("node_modules", self.node)]
-            .iter()
-            .filter(|(_, b)| *b > 0)
-            .map(|(k, b)| format!("{k} {}", ui::size(*b)))
-            .collect::<Vec<_>>()
-            .join(", ")
+        [
+            ("target", self.target),
+            ("node_modules", self.node),
+            (".next", self.next),
+            ("next-darwin", self.next_darwin),
+        ]
+        .iter()
+        .filter(|(_, b)| *b > 0)
+        .map(|(k, b)| format!("{k} {}", ui::size(*b)))
+        .collect::<Vec<_>>()
+        .join(", ")
     }
 
-    fn dirs(&self) -> String {
-        ui::count(self.dirs, "dir", "dirs")
+    fn items(&self) -> String {
+        ui::count(self.items, "item", "items")
     }
 }
 
@@ -117,7 +126,9 @@ pub fn run(cfg: &Config, target: Target, mode: Mode) -> Result<()> {
     let reports = {
         let weighed = Arc::new(AtomicU64::new(0));
         let bar = Bar::start(checkouts.len(), "weighing checkouts", weighed.clone());
-        scan::analyze_with(&checkouts, cfg.days, &|| bar.inc(), &weighed)
+        let mut r = scan::analyze_with(&checkouts, cfg.days, &|| bar.inc(), &weighed);
+        r.extend(scan::analyze_next_swc(&cfg.next_swc_dir, &weighed));
+        r
     };
     match mode {
         Mode::Snap => snap(&reports),
@@ -189,22 +200,22 @@ fn report(reports: &[Checkout], days: u64) {
 /// Stale/active totals and the verdict.
 fn summary(reports: &[Checkout], days: u64) {
     let (stale, active) = tallies(reports);
-    if stale.dirs > 0 {
+    if stale.items > 0 {
         println!(
             "Stale  (idle >{days}d): {}, {} reclaimable ({})",
-            stale.dirs(),
+            stale.items(),
             ui::size(stale.bytes),
             stale.breakdown()
         );
     }
-    if active.dirs > 0 {
+    if active.items > 0 {
         println!(
             "Active (<{days}d):      {}, {} kept",
-            active.dirs(),
+            active.items(),
             ui::size(active.bytes)
         );
     }
-    let verdict = if stale.dirs == 0 {
+    let verdict = if stale.items == 0 {
         ui::paint("Nothing to clean.", Stone::Time)
     } else {
         ui::paint("Cleanup required.", Stone::Soul)
@@ -221,7 +232,7 @@ fn snap(reports: &[Checkout]) {
     {
         let res = {
             let _s = Spinner::start(format!("snapping {}", ui::show(&j.path)));
-            fs::remove_dir_all(&j.path)
+            remove_entry(&j.path)
         };
         match res {
             Ok(()) => {
@@ -243,8 +254,17 @@ fn snap(reports: &[Checkout]) {
         }
     }
     println!("{}{}", gem_prefix(), deleted_line(done.bytes));
-    if done.dirs > 0 && !notify(&deleted_line(done.bytes)) {
+    if done.items > 0 && !notify(&deleted_line(done.bytes)) {
         println!("notification failed");
+    }
+}
+
+fn remove_entry(path: &std::path::Path) -> std::io::Result<()> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
     }
 }
 
@@ -280,4 +300,42 @@ pub fn notify(msg: &str) -> bool {
         .args(["-e", &script])
         .status()
         .is_ok_and(|s| s.success())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tally_breakdown_includes_next_and_next_darwin() {
+        const MB: u64 = 1024 * 1024;
+        let mut t = Tally::default();
+        t.add(&Junk {
+            path: "/a/.next".into(),
+            kind: JunkKind::Next,
+            bytes: 12 * MB,
+        });
+        t.add(&Junk {
+            path: "/c/swc-darwin-arm64-14.0.0.tgz".into(),
+            kind: JunkKind::NextDarwin,
+            bytes: 50 * MB,
+        });
+        assert_eq!(t.items(), "2 items");
+        assert_eq!(t.breakdown(), ".next 12M, next-darwin 50M");
+    }
+
+    #[test]
+    fn remove_entry_handles_both_files_and_dirs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("swc-darwin-arm64-14.2.5.tgz");
+        fs::write(&file, b"archive").unwrap();
+        remove_entry(&file).unwrap();
+        assert!(!file.exists());
+
+        let dir = tmp.path().join(".next");
+        fs::create_dir_all(dir.join("cache")).unwrap();
+        fs::write(dir.join("cache/a"), b"x").unwrap();
+        remove_entry(&dir).unwrap();
+        assert!(!dir.exists());
+    }
 }

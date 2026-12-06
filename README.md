@@ -2,7 +2,7 @@
 
 *"Perfectly balanced, as all disks should be."*
 
-Deletes `node_modules` and Rust `target/` in git checkouts you haven't touched for 3 days. macOS, runs daily via launchd.
+Deletes `node_modules`, Rust `target/`, and `.next` in git checkouts you haven't touched for 3 days, plus outdated `next-darwin` packages in `~/Library/Caches/next-swc`. macOS, runs daily via launchd.
 
 ## Install
 

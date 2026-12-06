@@ -1,6 +1,6 @@
 # Template: release.yml fills @VERSION@ and @SHA256@ and pushes it to anubhavitis/homebrew-thanos.
 class Thanos < Formula
-  desc "Deletes node_modules and Rust target/ in idle git checkouts (macOS launchd)"
+  desc "Deletes node_modules, target/, .next in idle checkouts & outdated next-darwin"
   homepage "https://github.com/anubhavitis/thanos"
   url "https://github.com/anubhavitis/thanos/releases/download/v@VERSION@/thanos-v@VERSION@-aarch64-apple-darwin.tar.gz"
   version "@VERSION@"

@@ -44,11 +44,14 @@ pub enum Access {
     Nothing,
 }
 
-/// Every path a job reads: watched paths plus every checkout they cover.
+/// Every path a job reads: watched paths, every checkout they cover, and the next-swc cache if present.
 fn probe_paths(cfg: &Config) -> Result<Vec<PathBuf>> {
     let entries = cfg.entries()?;
     let mut set: BTreeSet<PathBuf> = entries.iter().map(|e| e.path.clone()).collect();
     set.extend(scan::checkouts_of(&entries));
+    if cfg.next_swc_dir.is_dir() {
+        set.insert(cfg.next_swc_dir.clone());
+    }
     Ok(set.into_iter().collect())
 }
 
@@ -292,7 +295,7 @@ pub fn permissions(cfg: &Config, exe: &Path) -> Result<()> {
         ("Write ~/.config/thanos", "user-owned, no prompt; watched repos/dirs and times"),
         ("Write ~/Library/Logs/thanos.log", "user-owned, no prompt; job log"),
         ("Notifications: Script Editor", "System Settings → Notifications → Script Editor (if you see none)"),
-        ("Delete node_modules, target/", "your own files in idle checkouts; no prompt"),
+        ("Delete build & next-swc caches", "node_modules, target/, .next in idle checkouts and outdated next-darwin packages in ~/Library/Caches/next-swc; no prompt"),
     ];
     println!(
         "{}\n",

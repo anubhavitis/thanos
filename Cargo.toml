@@ -1,8 +1,8 @@
 [package]
 name = "thanos"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
-description = "Deletes node_modules and Rust target/ in git checkouts idle for days (macOS, launchd)"
+description = "Deletes node_modules, Rust target/, and .next in idle git checkouts, plus outdated next-darwin packages (macOS, launchd)"
 repository = "https://github.com/anubhavitis/thanos"
 publish = false
 
